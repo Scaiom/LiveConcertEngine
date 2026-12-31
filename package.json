@@ -1,8 +1,8 @@
 {
   "name": "live-concert-audio-engine",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "type": "module",
-  "description": "零依赖、纯原生 Web Audio API 五级物理声学演唱会现场声场引擎 SDK（线阵主扩 PA / 双 18 寸超低音音墙 / M-S 脱箱前置舞台 / 343m/s 看台交叉回声 / Parseval L2 场馆卷积 / 随副歌沸腾的万人声浪 / 24-bit WAV 离线导出）",
+  "description": "零依赖、纯原生 Web Audio API 七级物理声学 BRIR 演唱会现场声场引擎 SDK（最远端五大真实现场扩声支柱 / 三档现场风格 IMAX 大电影·观众席直拍·经典原版 / 2D 场馆 62 分区选座几何 / 3 阶互质全通扩散看台回声与 SoFi 巨碗三层波浪回音 / 双包络瞬态差分混响闪避器 / 4 层声带谐波真实人声声浪 / 24-bit WAV 离线极速渲染导出）",
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
@@ -18,13 +18,20 @@
     "LICENSE"
   ],
   "scripts": {
-    "test": "node --experimental-strip-types tests/concertEngine.test.ts"
+    "test": "node --experimental-strip-types tests/seatGeometry.test.ts && node --experimental-strip-types tests/concertEngine.test.ts"
   },
   "keywords": [
     "演唱会",
     "现场声场",
     "声场引擎",
     "物理声学",
+    "BRIR",
+    "双耳声场",
+    "2D选座",
+    "SoFi体育场",
+    "IMAX",
+    "全通扩散",
+    "混响闪避",
     "空间音频",
     "Web Audio",
     "音频DSP",
@@ -36,7 +43,9 @@
     "live-concert",
     "web-audio",
     "spatial-audio",
-    "reverb"
+    "binaural",
+    "reverb",
+    "allpass"
   ],
   "author": "Scaiom",
   "license": "MIT",

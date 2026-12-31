@@ -396,18 +396,49 @@ export function decodeWavBufferToChannels(buffer: ArrayBuffer): DecodedWavData {
   return { header, channels };
 }
 
-/** 生成带有场馆标签与位深的规范导出文件名 */
+/** `buildConcertWavFilename` 可选扩展元信息（风格与座位分区标签） */
+export interface ConcertWavFilenameExtra {
+  /** 可选现场听感风格标签（如 `'imax-film'` / `'fancam-live'` / `'IMAX 电影'`） */
+  profileLabel?: string;
+  /** 可选 2D 座位分区名或代号（如 `'121'` / `'528 高空'` / `'VIP 前排'`） */
+  seatLabel?: string;
+}
+
+/** 生成带有场馆标签、可选风格/座位标签与位深的规范导出文件名（100% 向下兼容 v1 三参数调用） */
 export function buildConcertWavFilename(
   baseName: string,
   venueLabel: string,
-  bitDepth: WavBitDepth = 24
+  bitDepth: WavBitDepth = 24,
+  extra?: ConcertWavFilenameExtra
 ): string {
+  const sanitizePart = (text: string): string =>
+    text.replace(/[\\/:*?"<>|]+/g, '').trim();
+
   const sanitizedBase =
     baseName
       .replace(/\.[^/.]+$/, '')
       .replace(/[\\/:*?"<>|]+/g, '_')
       .trim() || '演唱会现场版';
-  const sanitizedVenue = venueLabel.replace(/[\\/:*?"<>|]+/g, '').trim();
+  const parts = [sanitizedBase];
+
+  const sanitizedVenue = sanitizePart(venueLabel);
+  if (sanitizedVenue) {
+    parts.push(sanitizedVenue);
+  }
+  if (extra?.profileLabel) {
+    const sanitizedProfile = sanitizePart(extra.profileLabel);
+    if (sanitizedProfile) {
+      parts.push(sanitizedProfile);
+    }
+  }
+  if (extra?.seatLabel) {
+    const sanitizedSeat = sanitizePart(extra.seatLabel);
+    if (sanitizedSeat) {
+      parts.push(sanitizedSeat);
+    }
+  }
+
   const suffix = bitDepth === 32 ? '32bit-float' : `${bitDepth}bit`;
-  return `${sanitizedBase}_${sanitizedVenue}_${suffix}.wav`;
+  parts.push(suffix);
+  return `${parts.join('_')}.wav`;
 }
