@@ -1,0 +1,55 @@
+{
+  "name": "live-concert-audio-engine",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "零依赖、纯原生 Web Audio API 五级物理声学演唱会现场声场引擎 SDK（线阵主扩 PA / 双 18 寸超低音音墙 / M-S 脱箱前置舞台 / 343m/s 看台交叉回声 / Parseval L2 场馆卷积 / 随副歌沸腾的万人声浪 / 24-bit WAV 离线导出）",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./src/index.ts"
+    }
+  },
+  "files": [
+    "src",
+    "index.html",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --experimental-strip-types tests/concertEngine.test.ts"
+  },
+  "keywords": [
+    "演唱会",
+    "现场声场",
+    "声场引擎",
+    "物理声学",
+    "空间音频",
+    "Web Audio",
+    "音频DSP",
+    "场馆混响",
+    "脉冲响应",
+    "离线渲染",
+    "WAV导出",
+    "零依赖",
+    "live-concert",
+    "web-audio",
+    "spatial-audio",
+    "reverb"
+  ],
+  "author": "Scaiom",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Scaiom/LiveConcertEngine.git"
+  },
+  "homepage": "https://github.com/Scaiom/LiveConcertEngine",
+  "bugs": {
+    "url": "https://github.com/Scaiom/LiveConcertEngine/issues"
+  },
+  "engines": {
+    "node": ">=22.6.0"
+  },
+  "dependencies": {}
+}

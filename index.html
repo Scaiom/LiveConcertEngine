@@ -1,0 +1,5398 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="dark light" />
+  <title>演唱会现场声场引擎 · 五级物理声学交互试听与离线导出工作台</title>
+  <style>
+    :root {
+      --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+      --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+      --font-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: "JetBrains Mono", "Cascadia Mono", "SFMono-Regular", Consolas, "Liberation Mono", "Courier New", monospace;
+      --radius-xl: 20px;
+      --radius-lg: 14px;
+      --radius-md: 10px;
+      --radius-sm: 8px;
+      --radius-pill: 999px;
+    }
+
+    html[data-theme="dark"] {
+      --bg-void: #07090f;
+      --bg-canvas-top: #0b111c;
+      --bg-surface: rgba(14, 20, 31, 0.76);
+      --bg-surface-solid: #0f1522;
+      --bg-elevated: rgba(22, 31, 47, 0.84);
+      --bg-elevated-hover: rgba(30, 42, 64, 0.92);
+      --bg-inset: rgba(7, 10, 17, 0.72);
+      --border-subtle: rgba(162, 196, 255, 0.12);
+      --border-strong: rgba(162, 196, 255, 0.24);
+      --glass-highlight: rgba(255, 255, 255, 0.07);
+      --text-primary: #eef4fc;
+      --text-secondary: #92a4bf;
+      --text-muted: #637591;
+      --accent-primary: #34d8be;
+      --accent-primary-soft: rgba(52, 216, 190, 0.14);
+      --accent-primary-border: rgba(52, 216, 190, 0.42);
+      --accent-primary-glow: rgba(52, 216, 190, 0.28);
+      --accent-warm: #f5a648;
+      --accent-warm-soft: rgba(245, 166, 72, 0.15);
+      --accent-warm-border: rgba(245, 166, 72, 0.42);
+      --accent-bypass: #f46868;
+      --accent-bypass-soft: rgba(244, 104, 104, 0.16);
+      --accent-bypass-border: rgba(244, 104, 104, 0.48);
+      --shadow-panel: 0 20px 50px rgba(0, 0, 0, 0.46), inset 0 1px 0 var(--glass-highlight);
+      --shadow-btn: 0 6px 18px rgba(0, 0, 0, 0.3);
+      --track-bg: rgba(148, 174, 214, 0.16);
+      --spotlight-a: rgba(52, 216, 190, 0.11);
+      --spotlight-b: rgba(245, 166, 72, 0.08);
+      --spotlight-c: rgba(76, 130, 245, 0.09);
+    }
+
+    html[data-theme="light"] {
+      --bg-void: #ebf0f6;
+      --bg-canvas-top: #f6f9fc;
+      --bg-surface: rgba(255, 255, 255, 0.84);
+      --bg-surface-solid: #ffffff;
+      --bg-elevated: rgba(240, 245, 251, 0.92);
+      --bg-elevated-hover: rgba(230, 238, 248, 0.96);
+      --bg-inset: rgba(232, 239, 248, 0.78);
+      --border-subtle: rgba(15, 27, 48, 0.1);
+      --border-strong: rgba(15, 27, 48, 0.2);
+      --glass-highlight: rgba(255, 255, 255, 0.9);
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #6e7f98;
+      --accent-primary: #0c9480;
+      --accent-primary-soft: rgba(12, 148, 128, 0.11);
+      --accent-primary-border: rgba(12, 148, 128, 0.38);
+      --accent-primary-glow: rgba(12, 148, 128, 0.2);
+      --accent-warm: #d47a13;
+      --accent-warm-soft: rgba(212, 122, 19, 0.12);
+      --accent-warm-border: rgba(212, 122, 19, 0.38);
+      --accent-bypass: #dc2626;
+      --accent-bypass-soft: rgba(220, 38, 38, 0.11);
+      --accent-bypass-border: rgba(220, 38, 38, 0.42);
+      --shadow-panel: 0 14px 36px rgba(15, 27, 48, 0.08), inset 0 1px 0 var(--glass-highlight);
+      --shadow-btn: 0 4px 12px rgba(15, 27, 48, 0.09);
+      --track-bg: rgba(15, 27, 48, 0.12);
+      --spotlight-a: rgba(12, 148, 128, 0.08);
+      --spotlight-b: rgba(212, 122, 19, 0.06);
+      --spotlight-c: rgba(37, 99, 235, 0.05);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      font-family: var(--font-sans);
+      background-color: var(--bg-void);
+      color: var(--text-primary);
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+      overflow-x: hidden;
+    }
+
+    /* 舞台穹顶氛围光束（克制、仅用于顶层空间氛围） */
+    .stage-ambient {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      overflow: hidden;
+    }
+
+    .stage-beam {
+      position: absolute;
+      top: -22vh;
+      width: 58vw;
+      height: 76vh;
+      filter: blur(68px);
+      opacity: 0.92;
+      will-change: transform, opacity;
+      transition: opacity 420ms var(--ease-out);
+    }
+
+    .stage-beam--left {
+      left: -8vw;
+      background: radial-gradient(ellipse at 32% 18%, var(--spotlight-a) 0%, transparent 68%);
+      animation: beamSwayLeft 14s ease-in-out infinite alternate;
+    }
+
+    .stage-beam--right {
+      right: -8vw;
+      background: radial-gradient(ellipse at 68% 18%, var(--spotlight-b) 0%, transparent 68%);
+      animation: beamSwayRight 17s ease-in-out infinite alternate;
+    }
+
+    .stage-beam--center {
+      left: 22vw;
+      top: -28vh;
+      width: 56vw;
+      height: 54vh;
+      background: radial-gradient(ellipse at 50% 20%, var(--spotlight-c) 0%, transparent 70%);
+    }
+
+    body[data-concert-active="false"] .stage-beam--left,
+    body[data-concert-active="false"] .stage-beam--right {
+      opacity: 0.32;
+    }
+
+    body[data-bypass="true"] .stage-beam--left,
+    body[data-bypass="true"] .stage-beam--right {
+      opacity: 0.16;
+    }
+
+    @keyframes beamSwayLeft {
+      0% { transform: translate3d(0, 0, 0) rotate(-3deg); }
+      100% { transform: translate3d(3.5vw, 1.5vh, 0) rotate(3deg); }
+    }
+
+    @keyframes beamSwayRight {
+      0% { transform: translate3d(0, 0, 0) rotate(3deg); }
+      100% { transform: translate3d(-3.5vw, 2vh, 0) rotate(-3deg); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .stage-beam {
+        animation: none !important;
+      }
+      * {
+        transition-duration: 0.01ms !important;
+      }
+    }
+
+    /* 主容器 */
+    .workbench {
+      position: relative;
+      z-index: 1;
+      max-width: 1380px;
+      margin: 0 auto;
+      padding: 18px 20px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* 磨砂玻璃硬件面板基类 */
+    .glass-panel {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-xl);
+      box-shadow: var(--shadow-panel);
+      backdrop-filter: blur(22px) saturate(135%);
+      -webkit-backdrop-filter: blur(22px) saturate(135%);
+    }
+
+    /* 顶栏 */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 14px 20px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 13px;
+      min-width: 0;
+    }
+
+    .brand-mark {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      background: linear-gradient(145deg, var(--accent-primary-soft), var(--accent-warm-soft));
+      border: 1px solid var(--accent-primary-border);
+      display: grid;
+      place-items: center;
+      color: var(--accent-primary);
+      flex-shrink: 0;
+      box-shadow: 0 0 22px var(--accent-primary-glow);
+    }
+
+    .brand-text {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .brand-title-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .brand-title {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      line-height: 1.2;
+    }
+
+    .engine-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 9px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    .engine-pill .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent-primary);
+      box-shadow: 0 0 8px var(--accent-primary);
+    }
+
+    body[data-bypass="true"] .engine-pill .dot {
+      background: var(--accent-bypass);
+      box-shadow: 0 0 8px var(--accent-bypass);
+    }
+
+    body[data-concert-active="false"] .engine-pill .dot {
+      background: var(--text-muted);
+      box-shadow: none;
+    }
+
+    .brand-sub {
+      margin: 0;
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      line-height: 1.4;
+    }
+
+    .topbar-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    /* 通用按钮系统（遵循按压反馈与精准过渡） */
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1;
+      padding: 9px 14px;
+      border-radius: var(--radius-md);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      cursor: pointer;
+      user-select: none;
+      transition: transform 140ms var(--ease-out), background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 180ms ease;
+    }
+
+    .btn:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    .btn:focus-visible {
+      outline: 2px solid var(--accent-primary);
+      outline-offset: 2px;
+    }
+
+    .btn:disabled {
+      opacity: 0.46;
+      cursor: not-allowed;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .btn:hover:not(:disabled) {
+        background: var(--bg-elevated-hover);
+        border-color: var(--border-strong);
+      }
+    }
+
+    .btn-primary {
+      background: var(--accent-primary);
+      border-color: transparent;
+      color: #041310;
+      box-shadow: 0 6px 20px var(--accent-primary-glow);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .btn-primary:hover:not(:disabled) {
+        background: var(--accent-primary);
+        filter: brightness(1.06);
+        border-color: transparent;
+      }
+    }
+
+    .btn-warm {
+      background: var(--accent-warm-soft);
+      border-color: var(--accent-warm-border);
+      color: var(--accent-warm);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .btn-warm:hover:not(:disabled) {
+        background: var(--accent-warm);
+        color: #190f02;
+        border-color: transparent;
+      }
+    }
+
+    /* 演唱会模式总开关 */
+    .master-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 13px 7px 14px;
+      border-radius: var(--radius-md);
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      cursor: pointer;
+      user-select: none;
+      transition: transform 140ms var(--ease-out), border-color 160ms ease, background-color 160ms ease;
+    }
+
+    .master-toggle:active {
+      transform: scale(0.97);
+    }
+
+    .master-toggle[aria-pressed="true"] {
+      background: var(--accent-primary-soft);
+      border-color: var(--accent-primary-border);
+    }
+
+    .master-toggle-label {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .switch-track {
+      position: relative;
+      width: 36px;
+      height: 20px;
+      border-radius: var(--radius-pill);
+      background: var(--track-bg);
+      transition: background-color 180ms ease;
+      flex-shrink: 0;
+    }
+
+    .master-toggle[aria-pressed="true"] .switch-track {
+      background: var(--accent-primary);
+    }
+
+    .switch-thumb {
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.32);
+      transition: transform 180ms var(--ease-out);
+    }
+
+    .master-toggle[aria-pressed="true"] .switch-thumb {
+      transform: translateX(16px);
+    }
+
+    /* A/B 盲听组合按钮 */
+    .ab-group {
+      display: inline-flex;
+      align-items: stretch;
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-elevated);
+    }
+
+    .ab-group[data-bypass="true"] {
+      border-color: var(--accent-bypass-border);
+      background: var(--accent-bypass-soft);
+      box-shadow: 0 0 18px rgba(244, 104, 104, 0.22);
+    }
+
+    .ab-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 9px 12px;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .ab-btn:focus-visible {
+      outline: 2px solid var(--accent-primary);
+      outline-offset: -2px;
+    }
+
+    .ab-group[data-bypass="true"] .ab-btn {
+      color: var(--accent-bypass);
+    }
+
+    .ab-lock-btn {
+      appearance: none;
+      border: none;
+      border-left: 1px solid var(--border-subtle);
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 0 10px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .ab-lock-btn[aria-pressed="true"] {
+      color: var(--accent-bypass);
+      background: rgba(244, 104, 104, 0.12);
+    }
+
+    .kbd {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 20px;
+      height: 19px;
+      padding: 0 5px;
+      border-radius: 5px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      background: var(--bg-inset);
+      border: 1px solid var(--border-strong);
+      color: var(--text-secondary);
+    }
+
+    .ab-group[data-bypass="true"] .kbd {
+      border-color: var(--accent-bypass-border);
+      color: var(--accent-bypass);
+    }
+
+    .icon-btn {
+      width: 38px;
+      height: 38px;
+      padding: 0;
+      border-radius: var(--radius-md);
+    }
+
+    /* 主体双栏控制台 */
+    .console-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.24fr) minmax(360px, 0.96fr);
+      gap: 16px;
+      align-items: start;
+    }
+
+    .col-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      min-width: 0;
+    }
+
+    /* 面板通用标题栏 */
+    .panel-pad {
+      padding: 16px 18px;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .section-title {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .section-title svg {
+      color: var(--accent-primary);
+      flex-shrink: 0;
+    }
+
+    .section-hint {
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    /* 双音源播放坞 */
+    .audio-dock {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .source-actions {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 10px;
+    }
+
+    .dropzone {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 14px;
+      border-radius: var(--radius-lg);
+      border: 1.5px dashed var(--border-strong);
+      background: var(--bg-inset);
+      cursor: pointer;
+      transition: border-color 160ms ease, background-color 160ms ease, transform 140ms var(--ease-out);
+      min-width: 0;
+    }
+
+    .dropzone:active {
+      transform: scale(0.985);
+    }
+
+    .dropzone.is-dragover {
+      border-color: var(--accent-primary);
+      background: var(--accent-primary-soft);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .dropzone:hover {
+        border-color: var(--accent-primary-border);
+      }
+    }
+
+    .dropzone-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      display: grid;
+      place-items: center;
+      color: var(--accent-primary);
+      flex-shrink: 0;
+    }
+
+    .dropzone-copy {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .dropzone-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .dropzone-sub {
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .demo-loop-card {
+      appearance: none;
+      text-align: left;
+      font-family: inherit;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 14px;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--accent-warm-border);
+      background: linear-gradient(135deg, var(--accent-warm-soft), rgba(52, 216, 190, 0.06));
+      color: var(--text-primary);
+      cursor: pointer;
+      transition: transform 140ms var(--ease-out), border-color 160ms ease, background-color 160ms ease;
+      min-width: 0;
+    }
+
+    .demo-loop-card:active {
+      transform: scale(0.98);
+    }
+
+    .demo-loop-card.is-active {
+      border-color: var(--accent-warm);
+      box-shadow: 0 0 22px rgba(245, 166, 72, 0.16);
+    }
+
+    .demo-loop-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: var(--accent-warm);
+      color: #1c1002;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      box-shadow: 0 4px 14px rgba(245, 166, 72, 0.34);
+    }
+
+    /* 播放条 */
+    .transport-bar {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 12px 14px;
+      border-radius: var(--radius-lg);
+      background: var(--bg-inset);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .transport-top {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .play-btn {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      border: none;
+      background: var(--accent-primary);
+      color: #031512;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      box-shadow: 0 6px 20px var(--accent-primary-glow);
+      transition: transform 140ms var(--ease-out), filter 160ms ease;
+    }
+
+    .play-btn:active {
+      transform: scale(0.94);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .play-btn:hover {
+        filter: brightness(1.07);
+      }
+    }
+
+    .track-meta {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .track-name-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .track-name {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .source-tag {
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: var(--radius-pill);
+      background: var(--accent-primary-soft);
+      color: var(--accent-primary);
+      border: 1px solid var(--accent-primary-border);
+      flex-shrink: 0;
+    }
+
+    .source-tag--demo {
+      background: var(--accent-warm-soft);
+      color: var(--accent-warm);
+      border-color: var(--accent-warm-border);
+    }
+
+    .track-specs {
+      font-size: 11.5px;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .volume-box {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+      color: var(--text-secondary);
+    }
+
+    .volume-box input[type="range"] {
+      width: 78px;
+    }
+
+    .progress-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .time-label {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      min-width: 40px;
+    }
+
+    .time-label--right {
+      text-align: right;
+    }
+
+    .seek-bar {
+      position: relative;
+      flex: 1;
+      height: 22px;
+      display: flex;
+      align-items: center;
+      cursor: pointer;
+      touch-action: none;
+    }
+
+    .seek-track {
+      position: relative;
+      width: 100%;
+      height: 6px;
+      border-radius: var(--radius-pill);
+      background: var(--track-bg);
+      overflow: hidden;
+    }
+
+    .seek-fill {
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 0%;
+      border-radius: var(--radius-pill);
+      background: linear-gradient(90deg, var(--accent-primary), var(--accent-warm));
+    }
+
+    .seek-thumb {
+      position: absolute;
+      left: 0%;
+      top: 50%;
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 2px solid var(--accent-primary);
+      transform: translate(-50%, -50%);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.38);
+      pointer-events: none;
+    }
+
+    .loop-toggle {
+      padding: 5px 8px;
+      font-size: 11.5px;
+      border-radius: var(--radius-sm);
+    }
+
+    .loop-toggle[aria-pressed="true"] {
+      background: var(--accent-primary-soft);
+      border-color: var(--accent-primary-border);
+      color: var(--accent-primary);
+    }
+
+    /* 交互式场馆声学俯视图 + 实时频谱画布面板 */
+    .stage-visual-panel {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .stage-map-wrap {
+      position: relative;
+      width: 100%;
+      height: 318px;
+      border-bottom: 1px solid var(--border-subtle);
+      background: radial-gradient(ellipse at 50% 0%, var(--bg-canvas-top) 0%, transparent 82%);
+      cursor: ns-resize;
+      touch-action: none;
+      user-select: none;
+    }
+
+    .stage-map-canvas,
+    .spectrum-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .stage-hud-top {
+      position: absolute;
+      top: 12px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      pointer-events: none;
+      gap: 8px;
+    }
+
+    .hud-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      backdrop-filter: blur(12px);
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .hud-badge--hint {
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    .stage-telemetry-bar {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 1px;
+      background: var(--border-subtle);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .telemetry-cell {
+      background: var(--bg-surface-solid);
+      padding: 9px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    html[data-theme="dark"] .telemetry-cell {
+      background: rgba(11, 16, 26, 0.86);
+    }
+
+    .telemetry-k {
+      font-size: 11px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .telemetry-v {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--text-primary);
+      white-space: nowrap;
+    }
+
+    .telemetry-v--accent {
+      color: var(--accent-primary);
+    }
+
+    .telemetry-v--warm {
+      color: var(--accent-warm);
+    }
+
+    .spectrum-wrap {
+      position: relative;
+      width: 100%;
+      height: 158px;
+      background: var(--bg-inset);
+    }
+
+    /* 副歌万人声浪沸腾条 */
+    .crowd-surge-strip {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 16px;
+      border-top: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+    }
+
+    .surge-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-primary);
+      white-space: nowrap;
+    }
+
+    .surge-bar-outer {
+      position: relative;
+      flex: 1;
+      height: 8px;
+      border-radius: var(--radius-pill);
+      background: var(--track-bg);
+      overflow: hidden;
+    }
+
+    .surge-bar-fill {
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 0%;
+      border-radius: var(--radius-pill);
+      background: linear-gradient(90deg, var(--accent-primary) 0%, var(--accent-warm) 76%, #ff6b4a 100%);
+      transition: width 70ms linear;
+    }
+
+    .surge-readout {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent-warm);
+      min-width: 112px;
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    /* 右栏：三大场馆卡片 */
+    .venue-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .venue-card {
+      appearance: none;
+      text-align: left;
+      font-family: inherit;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      padding: 12px 12px 11px;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      cursor: pointer;
+      transition: transform 140ms var(--ease-out), border-color 160ms ease, background-color 160ms ease, box-shadow 180ms ease;
+    }
+
+    .venue-card:active {
+      transform: scale(0.975);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .venue-card:hover {
+        border-color: var(--border-strong);
+        background: var(--bg-elevated-hover);
+      }
+    }
+
+    .venue-card[aria-checked="true"] {
+      background: var(--accent-primary-soft);
+      border-color: var(--accent-primary-border);
+      box-shadow: 0 8px 24px var(--accent-primary-glow);
+    }
+
+    .venue-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .venue-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--bg-inset);
+      border: 1px solid var(--border-subtle);
+      display: grid;
+      place-items: center;
+      color: var(--text-secondary);
+    }
+
+    .venue-card[aria-checked="true"] .venue-icon {
+      background: var(--accent-primary);
+      color: #031613;
+      border-color: transparent;
+    }
+
+    .venue-rec {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: var(--radius-pill);
+      background: var(--accent-warm-soft);
+      color: var(--accent-warm);
+      border: 1px solid var(--accent-warm-border);
+    }
+
+    .venue-name {
+      font-size: 13.5px;
+      font-weight: 700;
+      line-height: 1.25;
+    }
+
+    .venue-meta {
+      font-size: 11px;
+      color: var(--text-secondary);
+      line-height: 1.35;
+    }
+
+    .venue-rt {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--accent-primary);
+      margin-top: auto;
+    }
+
+    /* 四大精密声学推子 */
+    .fader-list {
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+    }
+
+    .fader-item {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .fader-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .fader-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-primary);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .fader-freq {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+
+    .fader-value {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--accent-primary);
+    }
+
+    .fader-value--warm {
+      color: var(--accent-warm);
+    }
+
+    .fader-ticks {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    /* 自定义精密滑块 */
+    input[type="range"].studio-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 22px;
+      background: transparent;
+      cursor: pointer;
+      margin: 0;
+    }
+
+    input[type="range"].studio-slider:focus-visible {
+      outline: 2px solid var(--accent-primary);
+      outline-offset: 2px;
+      border-radius: 6px;
+    }
+
+    input[type="range"].studio-slider::-webkit-slider-runnable-track {
+      height: 7px;
+      border-radius: var(--radius-pill);
+      background: linear-gradient(
+        to right,
+        var(--slider-color, var(--accent-primary)) 0%,
+        var(--slider-color, var(--accent-primary)) var(--pct, 50%),
+        var(--track-bg) var(--pct, 50%),
+        var(--track-bg) 100%
+      );
+    }
+
+    input[type="range"].studio-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 17px;
+      height: 17px;
+      border-radius: 50%;
+      margin-top: -5px;
+      background: #ffffff;
+      border: 2.5px solid var(--slider-color, var(--accent-primary));
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.38);
+      transition: transform 140ms var(--ease-out);
+    }
+
+    input[type="range"].studio-slider:active::-webkit-slider-thumb {
+      transform: scale(1.16);
+    }
+
+    input[type="range"].studio-slider::-moz-range-track {
+      height: 7px;
+      border-radius: var(--radius-pill);
+      background: var(--track-bg);
+    }
+
+    input[type="range"].studio-slider::-moz-range-progress {
+      height: 7px;
+      border-radius: var(--radius-pill);
+      background: var(--slider-color, var(--accent-primary));
+    }
+
+    input[type="range"].studio-slider::-moz-range-thumb {
+      width: 17px;
+      height: 17px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 2.5px solid var(--slider-color, var(--accent-primary));
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.38);
+    }
+
+    .studio-slider--warm {
+      --slider-color: var(--accent-warm);
+    }
+
+    /* 实时 5 级物理声学参数矩阵 */
+    .dsp-matrix {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    .dsp-chip {
+      padding: 8px 10px;
+      border-radius: var(--radius-md);
+      background: var(--bg-inset);
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .dsp-chip-k {
+      font-size: 10.5px;
+      color: var(--text-muted);
+    }
+
+    .dsp-chip-v {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    /* 离线渲染导出 WAV 卡片 */
+    .export-card {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .export-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .bit-select {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: var(--radius-md);
+      background: var(--bg-inset);
+      border: 1px solid var(--border-subtle);
+      flex-shrink: 0;
+    }
+
+    .bit-opt {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 6px 10px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: background-color 150ms ease, color 150ms ease;
+    }
+
+    .bit-opt[aria-pressed="true"] {
+      background: var(--bg-elevated);
+      color: var(--accent-primary);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+    }
+
+    .export-btn {
+      flex: 1;
+      height: 40px;
+      font-size: 13.5px;
+    }
+
+    .export-progress-box {
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+      padding: 10px 12px;
+      border-radius: var(--radius-md);
+      background: var(--bg-inset);
+      border: 1px solid var(--accent-primary-border);
+    }
+
+    .export-progress-box.is-visible {
+      display: flex;
+    }
+
+    .export-progress-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .export-progress-pct {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-weight: 700;
+      color: var(--accent-primary);
+    }
+
+    .export-progress-track {
+      height: 6px;
+      border-radius: var(--radius-pill);
+      background: var(--track-bg);
+      overflow: hidden;
+    }
+
+    .export-progress-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: var(--radius-pill);
+      background: linear-gradient(90deg, var(--accent-primary), var(--accent-warm));
+      transition: width 160ms var(--ease-out);
+    }
+
+    .export-note {
+      margin: 0;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      line-height: 1.5;
+    }
+
+    /* 底部五级声学信号链概览 */
+    .pipeline-strip {
+      padding: 14px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .pipeline-nodes {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .pipe-step {
+      padding: 10px 12px;
+      border-radius: var(--radius-md);
+      background: var(--bg-inset);
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .pipe-step-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .pipe-step-num {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--accent-primary);
+    }
+
+    .pipe-step-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .pipe-step-desc {
+      font-size: 11px;
+      color: var(--text-secondary);
+      line-height: 1.45;
+    }
+
+    .footer-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 2px 4px 8px;
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    .shortcut-hints {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .shortcut-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    /* 浮动通知 Toast */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 24px;
+      z-index: 40;
+      padding: 10px 16px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-surface-solid);
+      border: 1px solid var(--accent-primary-border);
+      color: var(--text-primary);
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
+      transform: translate(-50%, 16px);
+      opacity: 0;
+      pointer-events: none;
+      transition: transform 220ms var(--ease-out), opacity 220ms var(--ease-out);
+      white-space: nowrap;
+      max-width: calc(100vw - 32px);
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .toast.is-show {
+      transform: translate(-50%, 0);
+      opacity: 1;
+    }
+
+    .toast--warn {
+      border-color: var(--accent-bypass-border);
+      color: var(--accent-bypass);
+    }
+
+    /* 全局拖拽遮罩 */
+    .global-drop-overlay {
+      position: fixed;
+      inset: 14px;
+      z-index: 50;
+      border-radius: 24px;
+      border: 2px dashed var(--accent-primary);
+      background: rgba(7, 11, 18, 0.82);
+      backdrop-filter: blur(12px);
+      display: grid;
+      place-items: center;
+      opacity: 0;
+      pointer-events: none;
+      transform: scale(0.985);
+      transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-out);
+    }
+
+    html[data-theme="light"] .global-drop-overlay {
+      background: rgba(241, 246, 252, 0.86);
+    }
+
+    .global-drop-overlay.is-active {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    .global-drop-inner {
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      color: var(--accent-primary);
+    }
+
+    .global-drop-inner strong {
+      font-size: 20px;
+      color: var(--text-primary);
+    }
+
+    .global-drop-inner span {
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+
+    /* 响应式适配 */
+    @media (max-width: 1040px) {
+      .console-grid {
+        grid-template-columns: 1fr;
+      }
+      .pipeline-nodes {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 680px) {
+      .workbench {
+        padding: 12px 12px 24px;
+      }
+      .source-actions {
+        grid-template-columns: 1fr;
+      }
+      .venue-grid {
+        grid-template-columns: 1fr;
+      }
+      .stage-telemetry-bar {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .dsp-matrix {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .pipeline-nodes {
+        grid-template-columns: 1fr;
+      }
+      .export-controls {
+        flex-direction: column;
+        align-items: stretch;
+      }
+      .volume-box {
+        display: none;
+      }
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+  </style>
+</head>
+<body data-concert-active="true" data-bypass="false">
+  <!-- 舞台穹顶动态聚光灯氛围 -->
+  <div class="stage-ambient" aria-hidden="true">
+    <div class="stage-beam stage-beam--left"></div>
+    <div class="stage-beam stage-beam--center"></div>
+    <div class="stage-beam stage-beam--right"></div>
+  </div>
+
+  <!-- 全局拖入音频遮罩 -->
+  <div class="global-drop-overlay" id="globalDropOverlay" aria-hidden="true">
+    <div class="global-drop-inner">
+      <svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M9 18V5l12-2v13"></path>
+        <circle cx="6" cy="18" r="3"></circle>
+        <circle cx="18" cy="16" r="3"></circle>
+      </svg>
+      <strong>松手即可载入本地音频进行现场声场试听</strong>
+      <span>支持 MP3 / FLAC / WAV / M4A / OGG · 全程本机浏览器离线处理</span>
+    </div>
+  </div>
+
+  <main class="workbench">
+    <!-- 顶栏控制台 -->
+    <header class="glass-panel topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 12h2"></path>
+            <path d="M6 8v8"></path>
+            <path d="M10 4v16"></path>
+            <path d="M14 7v10"></path>
+            <path d="M18 9v6"></path>
+            <path d="M22 12h-2"></path>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-title-row">
+            <h1 class="brand-title">演唱会现场声场引擎</h1>
+            <span class="engine-pill" id="engineStatusPill">
+              <span class="dot"></span>
+              <span id="engineStatusText">5 级物理声学已就绪</span>
+            </span>
+          </div>
+          <p class="brand-sub">纯原生 Web Audio 线阵主扩 · 66Hz 超低音音墙 · M/S 脱箱舞台 · 343m/s 看台交叉回声 · 24-bit 离线导出</p>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <!-- 总开关 -->
+        <button type="button" class="master-toggle" id="masterConcertToggle" aria-pressed="true" title="开启或关闭 5 级演唱会物理声学链路">
+          <span class="master-toggle-label">演唱会模式</span>
+          <span class="switch-track"><span class="switch-thumb"></span></span>
+        </button>
+
+        <!-- A/B 原声盲听对比：支持按住瞬时对比 / 点击锁定 / 键盘 B 键 -->
+        <div class="ab-group" id="abGroup" data-bypass="false">
+          <button type="button" class="ab-btn" id="abHoldBtn" title="按住按钮或按住键盘 B 键瞬时切回 100% 零相位纯导线原声">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="17 1 21 5 17 9"></polyline>
+              <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
+              <polyline points="7 23 3 19 7 15"></polyline>
+              <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
+            </svg>
+            <span id="abBtnText">按住听原声</span>
+            <span class="kbd">B</span>
+          </button>
+          <button type="button" class="ab-lock-btn" id="abLockBtn" aria-pressed="false" title="锁定或解除原声直通盲听对比">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+              <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+            </svg>
+            <span id="abLockText">锁定</span>
+          </button>
+        </div>
+
+        <!-- 深色/浅色模式切换 -->
+        <button type="button" class="btn icon-btn" id="themeToggleBtn" aria-label="切换深色或浅色外观" title="切换深色 / 浅色模式">
+          <svg id="themeIconSun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="5"></circle>
+            <line x1="12" y1="1" x2="12" y2="3"></line>
+            <line x1="12" y1="21" x2="12" y2="23"></line>
+            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+            <line x1="1" y1="12" x2="3" y2="12"></line>
+            <line x1="21" y1="12" x2="23" y2="12"></line>
+            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+          </svg>
+          <svg id="themeIconMoon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- 主体双栏工作台 -->
+    <div class="console-grid">
+      <!-- 左栏：双音源输入 + 交互式场馆声学俯视图 + 实时频谱画布 -->
+      <section class="col-stack" aria-label="音源输入与实时声场可视化">
+        <!-- 双音源播放坞 -->
+        <div class="glass-panel panel-pad audio-dock">
+          <div class="section-head" style="margin-bottom: 0;">
+            <h2 class="section-title">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"></circle>
+                <polygon points="10 8 16 12 10 16 10 8"></polygon>
+              </svg>
+              音源输入与播放控制
+            </h2>
+            <span class="section-hint">本地全程离线解码 · 零上传</span>
+          </div>
+
+          <div class="source-actions">
+            <label class="dropzone" id="fileDropzone" for="audioFileInput">
+              <input type="file" id="audioFileInput" class="sr-only" accept="audio/*,.mp3,.flac,.wav,.m4a,.ogg,.aac" />
+              <div class="dropzone-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                  <polyline points="17 8 12 3 7 8"></polyline>
+                  <line x1="12" y1="3" x2="12" y2="15"></line>
+                </svg>
+              </div>
+              <div class="dropzone-copy">
+                <span class="dropzone-title">拖入或选择本地音乐文件</span>
+                <span class="dropzone-sub">支持 MP3 / FLAC / WAV / M4A / OGG</span>
+              </div>
+            </label>
+
+            <button type="button" class="demo-loop-card is-active" id="playDemoLoopBtn">
+              <div class="demo-loop-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                  <polygon points="7 5 19 12 7 19 7 5"></polygon>
+                </svg>
+              </div>
+              <div class="dropzone-copy">
+                <span class="dropzone-title" id="demoLoopBtnTitle">▶ 播放内置现场试音 Loop</span>
+                <span class="dropzone-sub">立体声军鼓 + 808 底鼓 + 电钢琴主副歌</span>
+              </div>
+            </button>
+          </div>
+
+          <!-- 播放控制条 -->
+          <div class="transport-bar">
+            <div class="transport-top">
+              <button type="button" class="play-btn" id="playPauseBtn" aria-label="播放或暂停">
+                <svg id="playIcon" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" style="margin-left: 2px;">
+                  <polygon points="6 4 20 12 6 20 6 4"></polygon>
+                </svg>
+                <svg id="pauseIcon" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" style="display:none;">
+                  <rect x="6" y="4" width="4" height="16" rx="1"></rect>
+                  <rect x="14" y="4" width="4" height="16" rx="1"></rect>
+                </svg>
+              </button>
+
+              <div class="track-meta">
+                <div class="track-name-row">
+                  <span class="track-name" id="trackName">内置试音曲 · 巡演律动测试 Loop (主歌→副歌)</span>
+                  <span class="source-tag source-tag--demo" id="sourceTag">内置合成干声</span>
+                </div>
+                <div class="track-specs" id="trackSpecs">
+                  <span>48.0 kHz · 立体声</span>
+                  <span>00:16</span>
+                  <span id="limiterReadout">软限幅 0.0 dB</span>
+                </div>
+              </div>
+
+              <button type="button" class="btn loop-toggle" id="loopToggleBtn" aria-pressed="true" title="循环播放">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="17 1 21 5 17 9"></polyline>
+                  <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
+                  <polyline points="7 23 3 19 7 15"></polyline>
+                  <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
+                </svg>
+                <span>循环</span>
+              </button>
+
+              <div class="volume-box" title="主输出音量">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                  <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                  <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                </svg>
+                <input type="range" id="volumeSlider" class="studio-slider" min="0" max="100" value="84" aria-label="主输出音量" />
+              </div>
+            </div>
+
+            <div class="progress-row">
+              <span class="time-label" id="currentTimeLabel">00:00</span>
+              <div class="seek-bar" id="seekBar" role="slider" tabindex="0" aria-label="播放进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                <div class="seek-track">
+                  <div class="seek-fill" id="seekFill"></div>
+                </div>
+                <div class="seek-thumb" id="seekThumb"></div>
+              </div>
+              <span class="time-label time-label--right" id="durationTimeLabel">00:16</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 交互式场馆声学俯视图 & 60fps 实时频谱画布 -->
+        <div class="glass-panel stage-visual-panel">
+          <div class="stage-map-wrap" id="stageMapWrap" title="按住上下拖拽听众席位光点，实时体验声场透视变化">
+            <canvas class="stage-map-canvas" id="stageMapCanvas"></canvas>
+            <div class="stage-hud-top">
+              <span class="hud-badge" id="stageHudVenue">万人体育馆 · 内场黄金位</span>
+              <span class="hud-badge hud-badge--hint">上下拖拽光点可实时切换席位</span>
+            </div>
+          </div>
+
+          <!-- 四项物理声学实时遥测 -->
+          <div class="stage-telemetry-bar">
+            <div class="telemetry-cell">
+              <span class="telemetry-k">直达声程距离</span>
+              <span class="telemetry-v telemetry-v--accent" id="telDistance">31 m</span>
+            </div>
+            <div class="telemetry-cell">
+              <span class="telemetry-k">场馆总预延迟</span>
+              <span class="telemetry-v" id="telPreDelay">34.8 ms</span>
+            </div>
+            <div class="telemetry-cell">
+              <span class="telemetry-k">看台交叉回声 (L/R)</span>
+              <span class="telemetry-v telemetry-v--warm" id="telSlapback">96 / 114 ms</span>
+            </div>
+            <div class="telemetry-cell">
+              <span class="telemetry-k">9kHz 空气高频衰减</span>
+              <span class="telemetry-v" id="telAirCut">-1.23 dB</span>
+            </div>
+          </div>
+
+          <!-- 60fps 实时频谱与 PA 物理频响曲线 -->
+          <div class="spectrum-wrap">
+            <canvas class="spectrum-canvas" id="spectrumCanvas"></canvas>
+          </div>
+
+          <!-- 副歌万人声浪动态沸腾指示条 -->
+          <div class="crowd-surge-strip">
+            <span class="surge-label">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--accent-warm);">
+                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                <circle cx="9" cy="7" r="4"></circle>
+                <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+              </svg>
+              副歌万人声浪动态沸腾
+            </span>
+            <div class="surge-bar-outer" aria-hidden="true">
+              <div class="surge-bar-fill" id="crowdSurgeFill"></div>
+            </div>
+            <span class="surge-readout" id="crowdSurgeReadout">1.00× 待机</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 右栏：三大场馆切换 + 四大精密推子 + 离线 WAV 导出 -->
+      <aside class="col-stack" aria-label="场馆选择、精密参数与离线导出">
+        <!-- 三大物理场馆卡片 -->
+        <div class="glass-panel panel-pad">
+          <div class="section-head">
+            <h2 class="section-title">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 21h18"></path>
+                <path d="M5 21V9l7-5 7 5v12"></path>
+                <path d="M9 21v-6h6v6"></path>
+              </svg>
+              物理声学场馆选择
+            </h2>
+            <span class="section-hint">Parseval L2 能量恒定校准</span>
+          </div>
+
+          <div class="venue-grid" role="radiogroup" aria-label="选择演唱会场馆">
+            <button type="button" class="venue-card" data-venue="livehouse" role="radio" aria-checked="false">
+              <div class="venue-top">
+                <span class="venue-icon" aria-hidden="true">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="4" y="4" width="16" height="16" rx="2"></rect>
+                    <path d="M9 10h6M9 14h6"></path>
+                  </svg>
+                </span>
+              </div>
+              <span class="venue-name">Livehouse 前排</span>
+              <span class="venue-meta">600人近场 · 燥热贴脸</span>
+              <span class="venue-rt">RT 1.42s · 14ms 预延迟</span>
+            </button>
+
+            <button type="button" class="venue-card" data-venue="arena" role="radio" aria-checked="true">
+              <div class="venue-top">
+                <span class="venue-icon" aria-hidden="true">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <ellipse cx="12" cy="12" rx="9" ry="6"></ellipse>
+                    <ellipse cx="12" cy="12" rx="4.5" ry="2.5"></ellipse>
+                  </svg>
+                </span>
+                <span class="venue-rec">推荐</span>
+              </div>
+              <span class="venue-name">万人体育馆</span>
+              <span class="venue-meta">1.8万人穹顶 · 内场黄金位</span>
+              <span class="venue-rt">RT 3.05s · 28ms 预延迟</span>
+            </button>
+
+            <button type="button" class="venue-card" data-venue="stadium" role="radio" aria-checked="false">
+              <div class="venue-top">
+                <span class="venue-icon" aria-hidden="true">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M2 15a10 7 0 1 1 20 0"></path>
+                    <path d="M2 15c0 3 4.5 5 10 5s10-2 10-5"></path>
+                    <path d="M7 15v-2M12 15v-3M17 15v-2"></path>
+                  </svg>
+                </span>
+              </div>
+              <span class="venue-name">露天体育场</span>
+              <span class="venue-meta">6万人巡演 · 全景回声</span>
+              <span class="venue-rt">RT 3.90s · 42ms 预延迟</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 四大精密调音推子 + 实时声学矩阵 -->
+        <div class="glass-panel panel-pad">
+          <div class="section-head">
+            <h2 class="section-title">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="4" y1="21" x2="4" y2="14"></line>
+                <line x1="4" y1="10" x2="4" y2="3"></line>
+                <line x1="12" y1="21" x2="12" y2="12"></line>
+                <line x1="12" y1="8" x2="12" y2="3"></line>
+                <line x1="20" y1="21" x2="20" y2="16"></line>
+                <line x1="20" y1="12" x2="20" y2="3"></line>
+                <line x1="1" y1="14" x2="7" y2="14"></line>
+                <line x1="9" y1="8" x2="15" y2="8"></line>
+                <line x1="17" y1="16" x2="23" y2="16"></line>
+              </svg>
+              四维物理声学精密调音
+            </h2>
+            <button type="button" class="btn" id="resetDefaultsBtn" style="padding: 6px 10px; font-size: 12px;">
+              恢复推荐参数
+            </button>
+          </div>
+
+          <div class="fader-list">
+            <!-- 推子 1：场馆临场感 -->
+            <div class="fader-item">
+              <div class="fader-header">
+                <label class="fader-title" for="sliderPresence">
+                  场馆临场感
+                  <span class="fader-freq">早反射 + 混响 + 看台回声</span>
+                </label>
+                <span class="fader-value" id="valPresence">62%</span>
+              </div>
+              <input type="range" id="sliderPresence" class="studio-slider" min="0" max="100" step="1" value="62" />
+              <div class="fader-ticks">
+                <span>干声贴近 0%</span>
+                <span>平衡临场 62%</span>
+                <span>全景包覆 100%</span>
+              </div>
+            </div>
+
+            <!-- 推子 2：低音音墙 66Hz -->
+            <div class="fader-item">
+              <div class="fader-header">
+                <label class="fader-title" for="sliderBassPunch">
+                  低音音墙 66Hz
+                  <span class="fader-freq">双 18 寸超低音阵列</span>
+                </label>
+                <span class="fader-value fader-value--warm" id="valBassPunch">58% (+5.5 dB)</span>
+              </div>
+              <input type="range" id="sliderBassPunch" class="studio-slider studio-slider--warm" min="0" max="100" step="1" value="58" />
+              <div class="fader-ticks">
+                <span>克制低频 0%</span>
+                <span>饱满胸腔 58%</span>
+                <span>震撼音墙 100%</span>
+              </div>
+            </div>
+
+            <!-- 推子 3：听众席位 -->
+            <div class="fader-item">
+              <div class="fader-header">
+                <label class="fader-title" for="sliderSeatDistance">
+                  听众席位
+                  <span class="fader-freq">声程透视 · 同步俯视图</span>
+                </label>
+                <span class="fader-value" id="valSeatDistance">内场黄金位 · 31 m</span>
+              </div>
+              <input type="range" id="sliderSeatDistance" class="studio-slider" min="0" max="100" step="1" value="38" />
+              <div class="fader-ticks">
+                <span>前排 VIP</span>
+                <span>内场黄金位</span>
+                <span>山顶看台</span>
+              </div>
+            </div>
+
+            <!-- 推子 4：万人现场声浪 -->
+            <div class="fader-item">
+              <div class="fader-header">
+                <label class="fader-title" for="sliderCrowdLevel">
+                  万人现场声浪
+                  <span class="fader-freq">14s 四共振峰 · 副歌动态联动</span>
+                </label>
+                <span class="fader-value fader-value--warm" id="valCrowdLevel">20%</span>
+              </div>
+              <input type="range" id="sliderCrowdLevel" class="studio-slider studio-slider--warm" min="0" max="100" step="1" value="20" />
+              <div class="fader-ticks">
+                <span>彻底关闭</span>
+                <span>微暖人声底色 20%</span>
+                <span>万人合唱沸腾 100%</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 实时求解声学参数快照 -->
+          <div class="dsp-matrix" aria-label="实时五级声学参数快照">
+            <div class="dsp-chip">
+              <span class="dsp-chip-k">265Hz 去闷凹槽</span>
+              <span class="dsp-chip-v" id="dspMudCut">-2.57 dB</span>
+            </div>
+            <div class="dsp-chip">
+              <span class="dsp-chip-k">3150Hz 号角穿透</span>
+              <span class="dsp-chip-v" id="dspHornGain">+2.14 dB</span>
+            </div>
+            <div class="dsp-chip">
+              <span class="dsp-chip-k">防削波预衰减</span>
+              <span class="dsp-chip-v" id="dspHeadroom">-3.07 dB</span>
+            </div>
+            <div class="dsp-chip">
+              <span class="dsp-chip-k">M/S 舞台展宽</span>
+              <span class="dsp-chip-v" id="dspStageWidth">173%</span>
+            </div>
+            <div class="dsp-chip">
+              <span class="dsp-chip-k">耳廓脱箱前置</span>
+              <span class="dsp-chip-v" id="dspFrontArrival">13.5 / 13.82 ms</span>
+            </div>
+            <div class="dsp-chip">
+              <span class="dsp-chip-k">混响差异化发送</span>
+              <span class="dsp-chip-v" id="dspSendMatrix">0.56M + 1.22S</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 离线极速渲染导出 WAV 工作区 -->
+        <div class="glass-panel panel-pad export-card">
+          <div class="section-head" style="margin-bottom: 0;">
+            <h2 class="section-title">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              离线极速渲染导出 WAV
+            </h2>
+            <span class="section-hint">OfflineAudioContext</span>
+          </div>
+
+          <div class="export-controls">
+            <div class="bit-select" role="group" aria-label="选择导出位深">
+              <button type="button" class="bit-opt" data-bits="24" aria-pressed="true">24-bit</button>
+              <button type="button" class="bit-opt" data-bits="16" aria-pressed="false">16-bit</button>
+            </div>
+            <button type="button" class="btn btn-primary export-btn" id="exportWavBtn">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 3v12"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <path d="M5 20h14"></path>
+              </svg>
+              <span id="exportBtnText">导出演唱会版 WAV (24-bit)</span>
+            </button>
+          </div>
+
+          <div class="export-progress-box" id="exportProgressBox" aria-live="polite">
+            <div class="export-progress-head">
+              <span id="exportProgressLabel">准备离线物理渲染引擎...</span>
+              <span class="export-progress-pct" id="exportProgressPct">0%</span>
+            </div>
+            <div class="export-progress-track">
+              <div class="export-progress-fill" id="exportProgressFill"></div>
+            </div>
+          </div>
+
+          <p class="export-note" id="exportNote">
+            基于当前场馆与四维参数，使用浏览器原生 <code>OfflineAudioContext</code> 完整重放 5 级物理声学链与副歌万人声浪动态包络，并在曲尾优雅保留真实场馆混响余韵。支持导出您拖入的本地整首歌或当前内置试音曲。
+          </p>
+        </div>
+      </aside>
+    </div>
+
+    <!-- 五级物理声学信号链架构速览 -->
+    <section class="glass-panel pipeline-strip" aria-label="五级物理声学信号链说明">
+      <div class="section-head" style="margin-bottom: 0;">
+        <h2 class="section-title">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+          </svg>
+          五级物理声学信号链 · 并行零相位纯导线 A/B 架构
+        </h2>
+        <span class="section-hint">全链路 0 外部依赖 · 双击本地 HTML 离线可用</span>
+      </div>
+
+      <div class="pipeline-nodes">
+        <div class="pipe-step">
+          <div class="pipe-step-head">
+            <span class="pipe-step-title">线阵 PA 音墙塑形</span>
+            <span class="pipe-step-num">STAGE 1</span>
+          </div>
+          <span class="pipe-step-desc">40Hz 次声保护、66Hz 双 18 寸超低音、265Hz 去闷凹槽、3150Hz 号角穿透与 9kHz ISO 9613-1 空气衰减。</span>
+        </div>
+        <div class="pipe-step">
+          <div class="pipe-step-head">
+            <span class="pipe-step-title">M/S 脱箱前置舞台</span>
+            <span class="pipe-step-num">STAGE 2</span>
+          </div>
+          <span class="pipe-step-desc">13.5 / 13.82ms 耳廓早到达簇把主唱推向前方舞台，145Hz 低频锁中，0.56M + 1.22S 差异化混响发送不糊人声。</span>
+        </div>
+        <div class="pipe-step">
+          <div class="pipe-step-head">
+            <span class="pipe-step-title">343m/s 看台交叉回声</span>
+            <span class="pipe-step-num">STAGE 3A</span>
+          </div>
+          <span class="pipe-step-desc">210~2950Hz 混凝土看台反射滤波与立体声交叉反馈，还原军鼓撞击对面看台弹回的真实声速延迟。</span>
+        </div>
+        <div class="pipe-step">
+          <div class="pipe-step-head">
+            <span class="pipe-step-title">Parseval 场馆脉冲卷积</span>
+            <span class="pipe-step-num">STAGE 3B·4</span>
+          </div>
+          <span class="pipe-step-desc">ConvolverNode (normalize = false) 跨采样率 L2 能量恒定，12~15 组几何早反射加席位连续空间透视。</span>
+        </div>
+        <div class="pipe-step">
+          <div class="pipe-step-head">
+            <span class="pipe-step-title">副歌联动万人声浪</span>
+            <span class="pipe-step-num">STAGE 5</span>
+          </div>
+          <span class="pipe-step-desc">14s 四共振峰 (440/980/1850/2900Hz) 与远景掌声微粒无缝循环，音乐前级 RMS 零反馈实时驱动沸腾。</span>
+        </div>
+      </div>
+    </section>
+
+    <footer class="footer-meta">
+      <span>演唱会现场声场引擎 (LiveConcertEngine) · 开源声学灵感致敬 OpenAL Soft EFX Arena、Resonance Audio 与 Dragonfly Reverb</span>
+      <div class="shortcut-hints">
+        <span class="shortcut-item"><span class="kbd">Space</span> 播放 / 暂停</span>
+        <span class="shortcut-item"><span class="kbd">B</span> 按住瞬时原声盲听</span>
+        <span class="shortcut-item"><span class="kbd">1</span><span class="kbd">2</span><span class="kbd">3</span> 切换三大场馆</span>
+      </div>
+    </footer>
+  </main>
+
+  <div class="toast" id="toastEl" role="status" aria-live="polite"></div>
+
+  <script>
+    'use strict';
+
+    // =========================================================================
+    // 1. 核心 5 级物理声学参数求解器、Parseval L2 场馆 IR 与 14s 四共振峰声浪合成器
+    //    （与核心库完全同源，100% 离线确定性 DSP 实现）
+    // =========================================================================
+
+    const CONCERT_SPEED_OF_SOUND_MPS = 343;
+    const CONCERT_CROWD_DURATION_SEC = 14.0;
+    const CONCERT_CROWD_MAX_SAMPLE_RATE = 32000;
+    const CONCERT_CROWD_FORMANT_HZ = [440, 980, 1850, 2900];
+
+    const CONCERT_MODE_DEFAULTS = Object.freeze({
+      enabled: true,
+      venue: 'arena',
+      presence: 0.62,
+      bassPunch: 0.58,
+      seatDistance: 0.38,
+      crowdLevel: 0.2,
+    });
+
+    const CONCERT_VENUE_META = Object.freeze({
+      livehouse: {
+        id: 'livehouse',
+        name: 'Livehouse 前排',
+        shortName: 'Livehouse',
+        subtitle: '燥热贴脸 · 强冲击',
+        capacityLabel: '600人近场',
+        durationSec: 1.42,
+        preDelayMs: 14,
+      },
+      arena: {
+        id: 'arena',
+        name: '万人体育馆',
+        shortName: '体育馆',
+        subtitle: '内场黄金位 · 推荐',
+        capacityLabel: '1.8万人穹顶',
+        durationSec: 3.05,
+        preDelayMs: 28,
+      },
+      stadium: {
+        id: 'stadium',
+        name: '露天体育场',
+        shortName: '体育场',
+        subtitle: '辽阔巡演 · 全景回声',
+        capacityLabel: '6万人巡演',
+        durationSec: 3.9,
+        preDelayMs: 42,
+      },
+    });
+
+    const CONCERT_VENUE_SPECS = {
+      livehouse: {
+        id: 'livehouse',
+        durationSec: 1.42,
+        preDelaySec: 0.014,
+        tailOnsetSec: 0.026,
+        decay: 5.5,
+        startLpHz: 5200,
+        endLpHz: 1650,
+        erFilterHz: 5400,
+        warmBodyRatio: 0.14,
+        erRatio: 0.44,
+        tailRatio: 0.56,
+        targetL2At48k: 0.62,
+        earlyReflections: [
+          { pathMeters: 5.56, gL: 0.88, gR: -0.21 },
+          { pathMeters: 6.38, gL: -0.24, gR: 0.85 },
+          { pathMeters: 7.34, gL: 0.72, gR: 0.28 },
+          { pathMeters: 8.4, gL: -0.31, gR: -0.7 },
+          { pathMeters: 9.54, gL: -0.62, gR: 0.29 },
+          { pathMeters: 10.77, gL: 0.27, gR: 0.59 },
+          { pathMeters: 11.97, gL: 0.54, gR: -0.32 },
+          { pathMeters: 13.24, gL: -0.29, gR: -0.5 },
+          { pathMeters: 14.47, gL: -0.45, gR: 0.25 },
+          { pathMeters: 15.74, gL: 0.24, gR: 0.42 },
+          { pathMeters: 17.08, gL: 0.37, gR: -0.22 },
+          { pathMeters: 18.38, gL: -0.19, gR: -0.34 },
+        ],
+        slapbackBaseLeftMs: 46,
+        slapbackBaseRightMs: 58,
+        slapbackSpanMs: 12,
+        slapbackFeedback: 0.17,
+        slapbackScale: 0.24,
+        stageDistanceRangeMeters: [4, 18],
+        subWallOffsetDb: 0.7,
+        hornBaseDb: 2.75,
+        airMaxCutDb: -2.2,
+        baseSideWidth: 1.58,
+        reverbScale: 0.76,
+        extraPreDelayMaxMs: 10,
+        crowdScale: 0.24,
+        crowdMaxSurge: 1.42,
+        seedSalt: 0x3b71c2a9,
+      },
+      arena: {
+        id: 'arena',
+        durationSec: 3.05,
+        preDelaySec: 0.028,
+        tailOnsetSec: 0.056,
+        decay: 5.25,
+        startLpHz: 4600,
+        endLpHz: 1050,
+        erFilterHz: 4400,
+        warmBodyRatio: 0.08,
+        erRatio: 0.3,
+        tailRatio: 0.7,
+        targetL2At48k: 0.6,
+        earlyReflections: [
+          { pathMeters: 11.11, gL: 0.86, gR: -0.19 },
+          { pathMeters: 12.14, gL: -0.21, gR: 0.83 },
+          { pathMeters: 13.45, gL: 0.74, gR: 0.25 },
+          { pathMeters: 14.89, gL: -0.27, gR: -0.71 },
+          { pathMeters: 16.43, gL: -0.64, gR: 0.26 },
+          { pathMeters: 18.04, gL: 0.24, gR: 0.6 },
+          { pathMeters: 19.69, gL: 0.56, gR: -0.29 },
+          { pathMeters: 21.4, gL: -0.26, gR: -0.52 },
+          { pathMeters: 23.15, gL: -0.47, gR: 0.23 },
+          { pathMeters: 24.94, gL: 0.22, gR: 0.44 },
+          { pathMeters: 26.79, gL: 0.4, gR: -0.24 },
+          { pathMeters: 28.61, gL: -0.21, gR: -0.37 },
+          { pathMeters: 30.46, gL: -0.33, gR: 0.19 },
+          { pathMeters: 32.04, gL: 0.18, gR: 0.31 },
+          { pathMeters: 33.41, gL: 0.27, gR: -0.17 },
+        ],
+        slapbackBaseLeftMs: 96,
+        slapbackBaseRightMs: 114,
+        slapbackSpanMs: 22,
+        slapbackFeedback: 0.21,
+        slapbackScale: 0.3,
+        stageDistanceRangeMeters: [12, 62],
+        subWallOffsetDb: 0.3,
+        hornBaseDb: 2.55,
+        airMaxCutDb: -3.0,
+        baseSideWidth: 1.72,
+        reverbScale: 0.92,
+        extraPreDelayMaxMs: 18,
+        crowdScale: 0.28,
+        crowdMaxSurge: 1.48,
+        seedSalt: 0x7f4a7c15,
+      },
+      stadium: {
+        id: 'stadium',
+        durationSec: 3.9,
+        preDelaySec: 0.042,
+        tailOnsetSec: 0.078,
+        decay: 5.05,
+        startLpHz: 2500,
+        endLpHz: 880,
+        erFilterHz: 2800,
+        warmBodyRatio: 0.05,
+        erRatio: 0.28,
+        tailRatio: 0.72,
+        targetL2At48k: 0.58,
+        earlyReflections: [
+          { pathMeters: 16.67, gL: 0.84, gR: -0.17 },
+          { pathMeters: 18.45, gL: -0.19, gR: 0.81 },
+          { pathMeters: 20.51, gL: 0.71, gR: 0.24 },
+          { pathMeters: 22.71, gL: -0.25, gR: -0.68 },
+          { pathMeters: 25.18, gL: -0.61, gR: 0.24 },
+          { pathMeters: 27.68, gL: 0.23, gR: 0.57 },
+          { pathMeters: 30.39, gL: 0.52, gR: -0.26 },
+          { pathMeters: 33.07, gL: -0.24, gR: -0.49 },
+          { pathMeters: 35.95, gL: -0.44, gR: 0.21 },
+          { pathMeters: 38.9, gL: 0.2, gR: 0.41 },
+          { pathMeters: 41.91, gL: 0.37, gR: -0.22 },
+          { pathMeters: 44.86, gL: -0.19, gR: -0.35 },
+          { pathMeters: 47.95, gL: -0.31, gR: 0.18 },
+          { pathMeters: 50.69, gL: 0.16, gR: 0.28 },
+          { pathMeters: 53.3, gL: 0.25, gR: -0.16 },
+        ],
+        slapbackBaseLeftMs: 138,
+        slapbackBaseRightMs: 164,
+        slapbackSpanMs: 32,
+        slapbackFeedback: 0.24,
+        slapbackScale: 0.34,
+        stageDistanceRangeMeters: [22, 118],
+        subWallOffsetDb: 0.0,
+        hornBaseDb: 2.35,
+        airMaxCutDb: -3.4,
+        baseSideWidth: 1.82,
+        reverbScale: 1.0,
+        extraPreDelayMaxMs: 24,
+        crowdScale: 0.31,
+        crowdMaxSurge: 1.54,
+        seedSalt: 0x9e3779b9,
+      },
+    };
+
+    function clampRange(v, min, max) {
+      return Math.max(min, Math.min(max, v));
+    }
+
+    function round3(v) {
+      return Math.round(v * 1000) / 1000;
+    }
+
+    function clampConcertUnit(v, fallback) {
+      if (!Number.isFinite(v)) return fallback;
+      return Math.round(clampRange(v, 0, 1) * 1000) / 1000;
+    }
+
+    function formatConcertSeatLabel(seatDistance) {
+      const d = clampConcertUnit(seatDistance, CONCERT_MODE_DEFAULTS.seatDistance);
+      if (d <= 0.14) return '前排 VIP';
+      if (d <= 0.32) return '内场前区';
+      if (d <= 0.52) return '内场黄金位';
+      if (d <= 0.76) return '看台前排';
+      return '山顶看台';
+    }
+
+    function estimateConcertStageDistanceMeters(venue, seatDistance) {
+      const spec = CONCERT_VENUE_SPECS[venue] || CONCERT_VENUE_SPECS.arena;
+      const d = clampConcertUnit(seatDistance, CONCERT_MODE_DEFAULTS.seatDistance);
+      const minM = spec.stageDistanceRangeMeters[0];
+      const maxM = spec.stageDistanceRangeMeters[1];
+      return Math.round(minM + (maxM - minM) * d);
+    }
+
+    function computeConcertDspParams(rawSettings, masterBypassed) {
+      const settings = {
+        enabled: typeof rawSettings.enabled === 'boolean' ? rawSettings.enabled : true,
+        venue: CONCERT_VENUE_SPECS[rawSettings.venue] ? rawSettings.venue : 'arena',
+        presence: clampConcertUnit(rawSettings.presence, CONCERT_MODE_DEFAULTS.presence),
+        bassPunch: clampConcertUnit(rawSettings.bassPunch, CONCERT_MODE_DEFAULTS.bassPunch),
+        seatDistance: clampConcertUnit(rawSettings.seatDistance, CONCERT_MODE_DEFAULTS.seatDistance),
+        crowdLevel: clampConcertUnit(rawSettings.crowdLevel, CONCERT_MODE_DEFAULTS.crowdLevel),
+      };
+      const spec = CONCERT_VENUE_SPECS[settings.venue];
+      const stageDistanceMeters = estimateConcertStageDistanceMeters(settings.venue, settings.seatDistance);
+      const seatLabel = formatConcertSeatLabel(settings.seatDistance);
+      const active = settings.enabled && !masterBypassed;
+
+      if (!active) {
+        return {
+          active: false,
+          bypassGain: 1,
+          activeGain: 0,
+          venue: settings.venue,
+          pa: {
+            subsonicHpfHz: 40,
+            subsonicHpfQ: 0.707,
+            subWallHz: 66,
+            subWallQ: 0.88,
+            subWallDb: 0,
+            mudCutHz: 265,
+            mudCutQ: 1.15,
+            mudCutDb: 0,
+            hornPresenceHz: 3150,
+            hornPresenceQ: 0.95,
+            hornPresenceDb: 0,
+            airAbsorptionHz: 9000,
+            airAbsorptionDb: 0,
+            headroomDb: 0,
+            headroomLinear: 1,
+          },
+          stage: {
+            midDirectGain: 1,
+            sideWidth: 1,
+            sideBassAnchorHz: 145,
+            sideBassAnchorDb: 0,
+            frontArrivalLeftSec: 0.0135,
+            frontArrivalRightSec: 0.01382,
+            frontPinnaHpHz: 1600,
+            frontPinnaLpHz: 4600,
+            frontArrivalGain: 0,
+            venueSendMidGain: 0,
+            venueSendSideGain: 0,
+            venueSendHpHz: 200,
+            venueSendLpHz: 4600,
+          },
+          slapback: {
+            delayLeftSec: spec.slapbackBaseLeftMs / 1000,
+            delayRightSec: spec.slapbackBaseRightMs / 1000,
+            hpfHz: 210,
+            lpfHz: 2950,
+            feedback: 0,
+            mixGain: 0,
+          },
+          reverb: {
+            venue: settings.venue,
+            durationSec: spec.durationSec,
+            basePreDelaySec: spec.preDelaySec,
+            extraPreDelaySec: 0,
+            totalPreDelaySec: spec.preDelaySec,
+            wetGain: 0,
+          },
+          perspective: {
+            seatDistance: settings.seatDistance,
+            stageDistanceMeters,
+            seatLabel,
+          },
+          crowd: {
+            enabled: false,
+            level: 0,
+            maxSurgeMultiplier: spec.crowdMaxSurge,
+          },
+        };
+      }
+
+      const presence = settings.presence;
+      const bassPunch = settings.bassPunch;
+      const seatDistance = settings.seatDistance;
+      const crowdLevel = settings.crowdLevel;
+
+      const distanceSubFactor = 1 - seatDistance * 0.15;
+      const subWallDb = round3(
+        clampRange(
+          2.5 + distanceSubFactor * (bassPunch * 4.8 + spec.subWallOffsetDb * (0.35 + 0.65 * bassPunch)),
+          2.5,
+          8.0
+        )
+      );
+      const mudCutDb = round3(clampRange(-(1.6 + presence * 0.95 + bassPunch * 0.65), -3.2, -1.6));
+      const hornPresenceDb = round3(clampRange(spec.hornBaseDb - seatDistance * 1.15 + presence * 0.05, 1.2, 2.8));
+      const airAbsorptionDb = seatDistance <= 0
+        ? 0
+        : round3(clampRange(spec.airMaxCutDb * Math.pow(seatDistance, 0.92), -3.4, 0));
+
+      const headroomDb = round3(
+        clampRange(-(1.35 + (subWallDb - 2.5) * 0.34 + presence * 1.0 + seatDistance * 0.25), -4.8, -1.2)
+      );
+      const headroomLinear = Math.pow(10, headroomDb / 20);
+
+      const sideWidth = round3(
+        clampRange(spec.baseSideWidth + (presence - 0.5) * 0.1 + (0.38 - seatDistance) * 0.12, 1.45, 1.88)
+      );
+      const sideBoostDb = 20 * Math.log10(sideWidth);
+      const sideBassAnchorDb = round3(-(sideBoostDb + 2.8));
+      const midDirectGain = round3(clampRange(1.04 - seatDistance * 0.24 - presence * 0.1, 0.68, 1.04));
+      const frontArrivalGain = round3(clampRange((0.12 + presence * 0.16) * (1 - seatDistance * 0.28), 0.08, 0.28));
+
+      const delayLeftMs = spec.slapbackBaseLeftMs + (seatDistance - 0.38) * spec.slapbackSpanMs;
+      const delayRightMs = spec.slapbackBaseRightMs + (seatDistance - 0.38) * (spec.slapbackSpanMs * 1.15);
+      const slapbackFeedback = round3(clampRange(spec.slapbackFeedback + (seatDistance - 0.38) * 0.035, 0.15, 0.26));
+      const slapbackMixGain = presence <= 0.001
+        ? 0
+        : round3(Math.pow(presence, 0.88) * spec.slapbackScale * (0.72 + seatDistance * 0.56));
+
+      const extraPreDelaySec = round3((seatDistance * spec.extraPreDelayMaxMs) / 1000);
+      const totalPreDelaySec = round3(spec.preDelaySec + extraPreDelaySec);
+      const reverbWetGain = presence <= 0.001
+        ? 0
+        : round3(Math.pow(presence, 0.82) * spec.reverbScale * (0.46 + seatDistance * 0.58));
+
+      return {
+        active: true,
+        bypassGain: 0,
+        activeGain: 1,
+        venue: settings.venue,
+        pa: {
+          subsonicHpfHz: 40,
+          subsonicHpfQ: 0.707,
+          subWallHz: 66,
+          subWallQ: 0.88,
+          subWallDb,
+          mudCutHz: 265,
+          mudCutQ: 1.15,
+          mudCutDb,
+          hornPresenceHz: 3150,
+          hornPresenceQ: 0.95,
+          hornPresenceDb,
+          airAbsorptionHz: 9000,
+          airAbsorptionDb,
+          headroomDb,
+          headroomLinear,
+        },
+        stage: {
+          midDirectGain,
+          sideWidth,
+          sideBassAnchorHz: 145,
+          sideBassAnchorDb,
+          frontArrivalLeftSec: 0.0135,
+          frontArrivalRightSec: 0.01382,
+          frontPinnaHpHz: 1600,
+          frontPinnaLpHz: 4600,
+          frontArrivalGain,
+          venueSendMidGain: 0.56,
+          venueSendSideGain: 1.22,
+          venueSendHpHz: 200,
+          venueSendLpHz: 4600,
+        },
+        slapback: {
+          delayLeftSec: round3(delayLeftMs / 1000),
+          delayRightSec: round3(delayRightMs / 1000),
+          hpfHz: 210,
+          lpfHz: 2950,
+          feedback: slapbackFeedback,
+          mixGain: slapbackMixGain,
+        },
+        reverb: {
+          venue: settings.venue,
+          durationSec: spec.durationSec,
+          basePreDelaySec: spec.preDelaySec,
+          extraPreDelaySec,
+          totalPreDelaySec,
+          wetGain: reverbWetGain,
+        },
+        perspective: {
+          seatDistance,
+          stageDistanceMeters,
+          seatLabel,
+        },
+        crowd: {
+          enabled: crowdLevel > 0.001,
+          level: crowdLevel,
+          maxSurgeMultiplier: spec.crowdMaxSurge,
+        },
+      };
+    }
+
+    // 解析 Biquad 滤波器设计（用于频响曲线绘制与离线 14s 声浪共振峰滤波）
+    function designBiquad(type, fc, sampleRate, q, gainDb) {
+      const safeFc = Math.max(16, Math.min(sampleRate * 0.45, fc));
+      const safeQ = Math.max(0.2, Math.min(18, q || 0.7071));
+      const w0 = (2 * Math.PI * safeFc) / sampleRate;
+      const cosW0 = Math.cos(w0);
+      const sinW0 = Math.sin(w0);
+      const alpha = sinW0 / (2 * safeQ);
+      const gDb = gainDb || 0;
+
+      let b0 = 1, b1 = 0, b2 = 0, a0 = 1, a1 = 0, a2 = 0;
+
+      if (type === 'lowpass') {
+        b0 = (1 - cosW0) * 0.5;
+        b1 = 1 - cosW0;
+        b2 = (1 - cosW0) * 0.5;
+        a0 = 1 + alpha;
+        a1 = -2 * cosW0;
+        a2 = 1 - alpha;
+      } else if (type === 'highpass') {
+        b0 = (1 + cosW0) * 0.5;
+        b1 = -(1 + cosW0);
+        b2 = (1 + cosW0) * 0.5;
+        a0 = 1 + alpha;
+        a1 = -2 * cosW0;
+        a2 = 1 - alpha;
+      } else if (type === 'bandpass') {
+        b0 = alpha;
+        b1 = 0;
+        b2 = -alpha;
+        a0 = 1 + alpha;
+        a1 = -2 * cosW0;
+        a2 = 1 - alpha;
+      } else if (type === 'peaking') {
+        const A = Math.pow(10, gDb / 40);
+        b0 = 1 + alpha * A;
+        b1 = -2 * cosW0;
+        b2 = 1 - alpha * A;
+        a0 = 1 + alpha / A;
+        a1 = -2 * cosW0;
+        a2 = 1 - alpha / A;
+      } else if (type === 'lowshelf') {
+        const A = Math.pow(10, gDb / 40);
+        const shelfAlpha = sinW0 * 0.5 * Math.SQRT2;
+        const twoSqrtAAlpha = 2 * Math.sqrt(A) * shelfAlpha;
+        b0 = A * (A + 1 - (A - 1) * cosW0 + twoSqrtAAlpha);
+        b1 = 2 * A * (A - 1 - (A + 1) * cosW0);
+        b2 = A * (A + 1 - (A - 1) * cosW0 - twoSqrtAAlpha);
+        a0 = A + 1 + (A - 1) * cosW0 + twoSqrtAAlpha;
+        a1 = -2 * (A - 1 + (A + 1) * cosW0);
+        a2 = A + 1 + (A - 1) * cosW0 - twoSqrtAAlpha;
+      } else {
+        const A = Math.pow(10, gDb / 40);
+        const shelfAlpha = sinW0 * 0.5 * Math.SQRT2;
+        const twoSqrtAAlpha = 2 * Math.sqrt(A) * shelfAlpha;
+        b0 = A * (A + 1 + (A - 1) * cosW0 + twoSqrtAAlpha);
+        b1 = -2 * A * (A - 1 + (A + 1) * cosW0);
+        b2 = A * (A + 1 + (A - 1) * cosW0 - twoSqrtAAlpha);
+        a0 = A + 1 - (A - 1) * cosW0 + twoSqrtAAlpha;
+        a1 = 2 * (A - 1 - (A + 1) * cosW0);
+        a2 = A + 1 - (A - 1) * cosW0 - twoSqrtAAlpha;
+      }
+
+      const invA0 = 1 / a0;
+      return {
+        b0: b0 * invA0,
+        b1: b1 * invA0,
+        b2: b2 * invA0,
+        a1: a1 * invA0,
+        a2: a2 * invA0,
+      };
+    }
+
+    function evalBiquadMagDb(c, freqHz, sampleRate) {
+      const w = (2 * Math.PI * freqHz) / sampleRate;
+      const phi = Math.sin(w * 0.5);
+      const phi2 = phi * phi;
+      const bSum = c.b0 + c.b1 + c.b2;
+      const num =
+        bSum * bSum -
+        4 * (c.b0 * c.b1 + 4 * c.b0 * c.b2 + c.b1 * c.b2) * phi2 +
+        16 * c.b0 * c.b2 * phi2 * phi2;
+      const aSum = 1 + c.a1 + c.a2;
+      const den =
+        aSum * aSum -
+        4 * (c.a1 + 4 * c.a2 + c.a1 * c.a2) * phi2 +
+        16 * c.a2 * phi2 * phi2;
+      if (den <= 1e-12 || num <= 1e-12) return -120;
+      return 10 * Math.log10(num / den);
+    }
+
+    function buildPaBiquadStack(dsp, sampleRate) {
+      if (!dsp.active) return null;
+      const pa = dsp.pa;
+      return [
+        designBiquad('highpass', pa.subsonicHpfHz, sampleRate, pa.subsonicHpfQ, 0),
+        designBiquad('peaking', pa.subWallHz, sampleRate, pa.subWallQ, pa.subWallDb),
+        designBiquad('peaking', pa.mudCutHz, sampleRate, pa.mudCutQ, pa.mudCutDb),
+        designBiquad('peaking', pa.hornPresenceHz, sampleRate, pa.hornPresenceQ, pa.hornPresenceDb),
+        designBiquad('highshelf', pa.airAbsorptionHz, sampleRate, 0.707, pa.airAbsorptionDb),
+      ];
+    }
+
+    class XorShift32 {
+      constructor(seed) {
+        this.state = (seed | 0) || 0x6d2b79f5;
+      }
+      nextUnit() {
+        let x = this.state;
+        x ^= x << 13;
+        x ^= x >>> 17;
+        x ^= x << 5;
+        this.state = x;
+        return (x >>> 0) / 4294967296;
+      }
+      nextBipolar() {
+        return this.nextUnit() * 2 - 1;
+      }
+      range(min, max) {
+        return min + this.nextUnit() * (max - min);
+      }
+    }
+
+    class BiquadFilterState {
+      constructor(c) {
+        this.z1 = 0;
+        this.z2 = 0;
+        this.b0 = c.b0;
+        this.b1 = c.b1;
+        this.b2 = c.b2;
+        this.a1 = c.a1;
+        this.a2 = c.a2;
+      }
+      process(x) {
+        const y = this.b0 * x + this.z1;
+        this.z1 = this.b1 * x - this.a1 * y + this.z2;
+        this.z2 = this.b2 * x - this.a2 * y;
+        return y;
+      }
+    }
+
+    class PinkNoiseFilter {
+      constructor() {
+        this.b0 = 0; this.b1 = 0; this.b2 = 0;
+        this.b3 = 0; this.b4 = 0; this.b5 = 0; this.b6 = 0;
+      }
+      next(white) {
+        this.b0 = 0.99886 * this.b0 + white * 0.0555179;
+        this.b1 = 0.99332 * this.b1 + white * 0.0750759;
+        this.b2 = 0.969 * this.b2 + white * 0.153852;
+        this.b3 = 0.8665 * this.b3 + white * 0.3104856;
+        this.b4 = 0.55 * this.b4 + white * 0.5329522;
+        this.b5 = -0.7616 * this.b5 - white * 0.016898;
+        const pink =
+          this.b0 + this.b1 + this.b2 + this.b3 +
+          this.b4 + this.b5 + this.b6 + white * 0.5362;
+        this.b6 = white * 0.115926;
+        return pink * 0.112;
+      }
+    }
+
+    function yieldSlice() {
+      return new Promise((resolve) => setTimeout(resolve, 0));
+    }
+
+    // 异步时间分片合成 Parseval L2 校准三大场馆物理 IR（不卡顿主线程）
+    async function synthesizeConcertVenueImpulseAsync(venue, sampleRate, allowYield) {
+      const sr = Number.isFinite(sampleRate) && sampleRate > 0 ? sampleRate : 48000;
+      const spec = CONCERT_VENUE_SPECS[venue] || CONCERT_VENUE_SPECS.arena;
+      const doYield = allowYield !== false;
+      const sliceBudgetMs = 2.0;
+      const step = 8192;
+
+      const totalSamples = Math.max(256, Math.floor(sr * spec.durationSec));
+      const preDelaySamples = Math.min(totalSamples - 1, Math.max(0, Math.floor(sr * spec.preDelaySec)));
+      const tailSpan = Math.max(1, totalSamples - preDelaySamples);
+      const invTailSpan = 1 / tailSpan;
+      const invOnsetSamples = 1 / Math.max(1, sr * spec.tailOnsetSec);
+      const expStep = Math.exp(-spec.decay * invTailSpan);
+      const erAlpha = Math.exp((-2 * Math.PI * spec.erFilterHz) / sr);
+      const erOneMinus = 1 - erAlpha;
+      const bodyAlpha = Math.exp((-2 * Math.PI * 360) / sr);
+      const bodyOneMinus = 1 - bodyAlpha;
+      const targetL2 = spec.targetL2At48k * Math.sqrt(48000 / sr);
+
+      const left = new Float32Array(totalSamples);
+      const right = new Float32Array(totalSamples);
+      const channels = [left, right];
+      const baseSeed = spec.seedSalt;
+      const channelSalts = [0x2f6e2b1d, 0x9e3779b9];
+      let sliceStart = performance.now();
+
+      for (let ch = 0; ch < 2; ch++) {
+        const erBuf = new Float32Array(totalSamples);
+        const tailBuf = new Float32Array(totalSamples);
+
+        for (let tIdx = 0; tIdx < spec.earlyReflections.length; tIdx++) {
+          const tap = spec.earlyReflections[tIdx];
+          const arrivalSec = tap.pathMeters / CONCERT_SPEED_OF_SOUND_MPS;
+          const idx = Math.floor(arrivalSec * sr);
+          if (idx >= preDelaySamples && idx < totalSamples) {
+            erBuf[idx] += ch === 0 ? tap.gL : tap.gR;
+          }
+        }
+
+        let erLp = 0;
+        let bodyLp = 0;
+        let erEnergy = 0;
+        for (let offset = preDelaySamples; offset < totalSamples; offset += step) {
+          const end = Math.min(totalSamples, offset + step);
+          for (let i = offset; i < end; i++) {
+            const rawTap = erBuf[i];
+            erLp = erLp * erAlpha + rawTap * erOneMinus;
+            let shaped = erLp;
+            if (spec.warmBodyRatio > 0) {
+              bodyLp = bodyLp * bodyAlpha + erLp * bodyOneMinus;
+              shaped = erLp + bodyLp * spec.warmBodyRatio;
+            }
+            erBuf[i] = shaped;
+            erEnergy += shaped * shaped;
+          }
+          if (doYield && performance.now() - sliceStart >= sliceBudgetMs) {
+            await yieldSlice();
+            sliceStart = performance.now();
+          }
+        }
+
+        const rng = new XorShift32((baseSeed ^ channelSalts[ch] ^ (ch * 0x7feb352d)) | 1);
+        let lp1 = 0;
+        let lp2 = 0;
+        let expDecay = 1;
+        let tailEnergy = 0;
+        const lpRatio = spec.endLpHz / spec.startLpHz;
+        let lpAlpha = Math.exp((-2 * Math.PI * spec.startLpHz) / sr);
+        let lpOneMinus = 1 - lpAlpha;
+
+        for (let offset = preDelaySamples; offset < totalSamples; offset += step) {
+          const end = Math.min(totalSamples, offset + step);
+          for (let i = offset; i < end; i++) {
+            const rel = i - preDelaySamples;
+            const t = rel * invTailSpan;
+            if ((rel & 63) === 0) {
+              const fc = spec.startLpHz * Math.pow(lpRatio, t);
+              lpAlpha = Math.exp((-2 * Math.PI * fc) / sr);
+              lpOneMinus = 1 - lpAlpha;
+            }
+            const oneMinusT = 1 - t;
+            const rawOnset = rel * invOnsetSamples;
+            const onset = rawOnset < 1 ? rawOnset * rawOnset * (3 - 2 * rawOnset) : 1;
+            const endFade = oneMinusT < 0.06 ? oneMinusT / 0.06 : 1;
+            const env = onset * expDecay * endFade;
+            expDecay *= expStep;
+
+            const white = rng.nextBipolar();
+            lp1 = lp1 * lpAlpha + white * lpOneMinus;
+            lp2 = lp2 * lpAlpha + lp1 * lpOneMinus;
+            const sample = lp2 * env;
+            tailBuf[i] = sample;
+            tailEnergy += sample * sample;
+          }
+          if (doYield && performance.now() - sliceStart >= sliceBudgetMs) {
+            await yieldSlice();
+            sliceStart = performance.now();
+          }
+        }
+
+        const erNorm = erEnergy > 1e-12 ? Math.sqrt(spec.erRatio / erEnergy) : 0;
+        const tailNorm = tailEnergy > 1e-12 ? Math.sqrt(spec.tailRatio / tailEnergy) : 0;
+        const out = channels[ch];
+
+        let mean = 0;
+        for (let i = preDelaySamples; i < totalSamples; i++) {
+          const v = erBuf[i] * erNorm + tailBuf[i] * tailNorm;
+          out[i] = v;
+          mean += v;
+        }
+        mean /= tailSpan;
+
+        let rawEnergy = 0;
+        for (let i = preDelaySamples; i < totalSamples; i++) {
+          const v = out[i] - mean;
+          out[i] = v;
+          rawEnergy += v * v;
+        }
+
+        const scale = rawEnergy > 1e-12 ? targetL2 / Math.sqrt(rawEnergy) : 0;
+        let chPeak = 0;
+        for (let i = preDelaySamples; i < totalSamples; i++) {
+          const v = out[i] * scale;
+          out[i] = v;
+          const a = Math.abs(v);
+          if (a > chPeak) chPeak = a;
+        }
+
+        if (chPeak > 0.85) {
+          const clipGuard = 0.85 / chPeak;
+          for (let i = preDelaySamples; i < totalSamples; i++) {
+            out[i] *= clipGuard;
+          }
+        }
+      }
+
+      return { left, right, sampleRate: sr, durationSec: spec.durationSec };
+    }
+
+    // 异步时间分片合成 14 秒四共振峰（440/980/1850/2900Hz）万人现场声浪无缝循环缓冲
+    async function synthesizeConcertCrowdSamplesAsync(sampleRate, allowYield) {
+      const nativeSr = Number.isFinite(sampleRate) && sampleRate > 0 ? sampleRate : 32000;
+      const sr = Math.max(16000, Math.min(nativeSr, CONCERT_CROWD_MAX_SAMPLE_RATE));
+      const length = Math.max(4096, Math.floor(sr * CONCERT_CROWD_DURATION_SEC));
+      const fadeSamples = Math.min(Math.floor(sr * 0.45), Math.floor(length / 6));
+      const rawLength = length + fadeSamples;
+      const doYield = allowYield !== false;
+      const sliceBudgetMs = 2.0;
+      const step = 8192;
+
+      const rawLeft = new Float32Array(rawLength);
+      const rawRight = new Float32Array(rawLength);
+      const rawChannels = [rawLeft, rawRight];
+      const baseSeed = 0x51a7d103;
+      const twoPiOverLen = (2 * Math.PI) / length;
+      let sliceStart = performance.now();
+
+      for (let ch = 0; ch < 2; ch++) {
+        const out = rawChannels[ch];
+        const rng = new XorShift32((baseSeed ^ (ch === 0 ? 0x19a34c21 : 0x6c8e9cf5)) | 1);
+        const pink = new PinkNoiseFilter();
+        const fShift = ch === 0 ? 0.985 : 1.016;
+        const f1 = new BiquadFilterState(designBiquad('bandpass', CONCERT_CROWD_FORMANT_HZ[0] * fShift, sr, 2.35, 0));
+        const f2 = new BiquadFilterState(designBiquad('bandpass', CONCERT_CROWD_FORMANT_HZ[1] * fShift, sr, 2.75, 0));
+        const f3 = new BiquadFilterState(designBiquad('bandpass', CONCERT_CROWD_FORMANT_HZ[2] * fShift, sr, 3.1, 0));
+        const f4 = new BiquadFilterState(designBiquad('bandpass', CONCERT_CROWD_FORMANT_HZ[3] * fShift, sr, 3.6, 0));
+        const airBed = new BiquadFilterState(designBiquad('bandpass', ch === 0 ? 310 : 335, sr, 0.9, 0));
+        const postHp = new BiquadFilterState(designBiquad('highpass', 145, sr, 0.707, 0));
+        const postLp = new BiquadFilterState(designBiquad('lowpass', 5200, sr, 0.707, 0));
+
+        const c1 = 1;
+        const c2 = ch === 0 ? 2 : 3;
+        const c3 = ch === 0 ? 5 : 4;
+        const p1 = ch === 0 ? 0.2 : 2.35;
+        const p2 = ch === 0 ? 1.15 : 4.1;
+        const p3 = ch === 0 ? 2.7 : 0.65;
+
+        for (let offset = 0; offset < rawLength; offset += step) {
+          const end = Math.min(rawLength, offset + step);
+          for (let i = offset; i < end; i++) {
+            const pk = pink.next(rng.nextBipolar());
+            const v1 = f1.process(pk);
+            const v2 = f2.process(pk);
+            const v3 = f3.process(pk);
+            const v4 = f4.process(pk);
+            const roomAir = airBed.process(pk);
+
+            const theta = (i % length) * twoPiOverLen;
+            const swellA =
+              1 +
+              0.16 * Math.sin(c1 * theta + p1) +
+              0.11 * Math.sin(c2 * theta + p2) +
+              0.06 * Math.sin(c3 * theta + p3);
+            const formantShimmer =
+              1 + 0.14 * Math.sin((ch === 0 ? 3 : 2) * theta + (ch === 0 ? 0.9 : 3.4));
+
+            const crowdVoice =
+              v1 * 1.48 +
+              v2 * 1.32 * formantShimmer +
+              v3 * 0.94 +
+              v4 * 0.56 +
+              roomAir * 0.42;
+
+            out[i] = postLp.process(postHp.process(crowdVoice)) * swellA;
+          }
+          if (doYield && performance.now() - sliceStart >= sliceBudgetMs) {
+            await yieldSlice();
+            sliceStart = performance.now();
+          }
+        }
+      }
+
+      // 远景掌声与欢呼微瞬态粒子群
+      const grainRng = new XorShift32((baseSeed ^ 0x4b9d2e77) | 1);
+      const grainCount = 1650;
+      const clusterCount = 11;
+      const clusterCenters = new Float32Array(clusterCount);
+      for (let c = 0; c < clusterCount; c++) {
+        clusterCenters[c] = grainRng.nextUnit() * length;
+      }
+
+      for (let g = 0; g < grainCount; g++) {
+        let startIdx;
+        if (grainRng.nextUnit() < 0.55) {
+          const center = clusterCenters[g % clusterCount];
+          const spread = (grainRng.nextUnit() + grainRng.nextUnit() - 1) * sr * 0.65;
+          startIdx = Math.floor((((center + spread) % length) + length) % length);
+        } else {
+          startIdx = Math.floor(grainRng.nextUnit() * length);
+        }
+        const grainMs = grainRng.range(14, 34);
+        const grainLen = Math.max(24, Math.floor((grainMs / 1000) * sr));
+        const attackLen = Math.max(6, Math.floor(grainLen * grainRng.range(0.2, 0.34)));
+        const pan = grainRng.range(-0.88, 0.88);
+        const panAngle = (pan + 1) * 0.25 * Math.PI;
+        const gainL = Math.cos(panAngle);
+        const gainR = Math.sin(panAngle);
+        const amp = grainRng.range(0.055, 0.145);
+        const centerHz = grainRng.range(920, 3150);
+        const q = grainRng.range(1.6, 3.2);
+        const bp = new BiquadFilterState(designBiquad('bandpass', centerHz, sr, q, 0));
+        const itdSamples = Math.round(pan * sr * 0.00075);
+
+        for (let k = 0; k < grainLen; k++) {
+          const env =
+            k < attackLen
+              ? k / attackLen
+              : Math.exp(-3.4 * ((k - attackLen) / Math.max(1, grainLen - attackLen)));
+          const sample = bp.process(grainRng.nextBipolar()) * env * amp;
+          const idxL = (startIdx + k) % length;
+          const idxR = (startIdx + k + itdSamples + length) % length;
+          rawLeft[idxL] += sample * gainL;
+          rawRight[idxR] += sample * gainR;
+        }
+        if (doYield && (g & 63) === 63 && performance.now() - sliceStart >= sliceBudgetMs) {
+          await yieldSlice();
+          sliceStart = performance.now();
+        }
+      }
+
+      const left = new Float32Array(length);
+      const right = new Float32Array(length);
+      const outChannels = [left, right];
+
+      for (let ch = 0; ch < 2; ch++) {
+        const src = rawChannels[ch];
+        const dst = outChannels[ch];
+        dst.set(src.subarray(0, length));
+        for (let i = 0; i < fadeSamples; i++) {
+          const angle = (i / fadeSamples) * Math.PI * 0.5;
+          dst[i] = dst[i] * Math.sin(angle) + src[length + i] * Math.cos(angle);
+        }
+      }
+
+      let sumSq = 0;
+      for (let ch = 0; ch < 2; ch++) {
+        const dst = outChannels[ch];
+        let mean = 0;
+        for (let i = 0; i < length; i++) mean += dst[i];
+        mean /= length;
+        for (let i = 0; i < length; i++) {
+          const centered = dst[i] - mean;
+          dst[i] = centered;
+          sumSq += centered * centered;
+        }
+      }
+
+      const rawRms = Math.sqrt(sumSq / (2 * length));
+      let scale = rawRms > 1e-8 ? 0.165 / rawRms : 1;
+      let peak = 0;
+      for (let i = 0; i < length; i++) {
+        const aL = Math.abs(left[i] * scale);
+        const aR = Math.abs(right[i] * scale);
+        if (aL > peak) peak = aL;
+        if (aR > peak) peak = aR;
+      }
+      if (peak > 0.72) scale *= 0.72 / peak;
+      for (let i = 0; i < length; i++) {
+        left[i] *= scale;
+        right[i] *= scale;
+      }
+
+      return { left, right, sampleRate: sr, durationSec: length / sr };
+    }
+
+    function stepConcertCrowdEnvelope(currentEnergy, targetEnergy, dtSec) {
+      const cur = clampRange(Number.isFinite(currentEnergy) ? currentEnergy : 0, 0, 1);
+      const tgt = clampRange(Number.isFinite(targetEnergy) ? targetEnergy : 0, 0, 1);
+      const dt = clampRange(Number.isFinite(dtSec) ? dtSec : 0.125, 0.01, 1.0);
+      const tau = tgt >= cur ? 0.42 : 1.08;
+      const alpha = 1 - Math.exp(-dt / tau);
+      return clampRange(cur + (tgt - cur) * alpha, 0, 1);
+    }
+
+    function computeConcertMusicEnergyNorm(musicRms) {
+      if (!Number.isFinite(musicRms) || musicRms <= 1e-5) return 0;
+      const dbfs = 20 * Math.log10(musicRms);
+      const u = clampRange((dbfs + 34) / 25, 0, 1);
+      return u * u * (3 - 2 * u);
+    }
+
+    function computeConcertCrowdReactiveGain(crowdLevel, venue, musicRms, active, smoothedEnergyNorm) {
+      const level = clampConcertUnit(crowdLevel, 0);
+      if (!active || level <= 0.001) {
+        return { gain: 0, surgeMultiplier: 1, energyNorm: 0 };
+      }
+      const spec = CONCERT_VENUE_SPECS[venue] || CONCERT_VENUE_SPECS.arena;
+      const energyNorm = typeof smoothedEnergyNorm === 'number' && Number.isFinite(smoothedEnergyNorm)
+        ? clampRange(smoothedEnergyNorm, 0, 1)
+        : computeConcertMusicEnergyNorm(musicRms);
+      const quietFloor = 0.78;
+      const surgeMultiplier = round3(quietFloor + (spec.crowdMaxSurge - quietFloor) * energyNorm);
+      const baseGain = Math.pow(level, 1.32) * spec.crowdScale;
+      const gain = Math.min(0.65, baseGain * surgeMultiplier);
+      return { gain, surgeMultiplier, energyNorm: round3(energyNorm) };
+    }
+
+    // =========================================================================
+    // 2. 内置离线合成「现场试音 Loop」（16 秒 / 8 小节 @ 120 BPM 立体声干声）
+    //    前 4 小节静谧主歌铺垫 -> 军鼓加花 -> 后 4 小节副歌爆发（808 66Hz 底鼓
+    //    + 清脆军鼓留白展示 96/114ms 看台回声 + 宽立体声电钢琴 + 居中人声 Lead）
+    // =========================================================================
+
+    function synthesizeConcertDemoLoopBuffer(sampleRate) {
+      const sr = sampleRate || 48000;
+      const bpm = 120;
+      const beatSec = 60 / bpm; // 0.5s
+      const barSec = beatSec * 4; // 2.0s
+      const totalBars = 8;
+      const durationSec = barSec * totalBars; // 16.0s
+      const length = Math.floor(sr * durationSec);
+      const left = new Float32Array(length);
+      const right = new Float32Array(length);
+      const rng = new XorShift32(0x13579bdf);
+
+      const midiToHz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+
+      // 808 胸腔重低音底鼓（66Hz 附近扎实基频 + 瞬态击打，开演唱会音墙效果极明显）
+      function addKick(startSec, velocity, heavyChorus) {
+        const startIdx = Math.floor(startSec * sr);
+        const dur = heavyChorus ? 0.44 : 0.28;
+        const len = Math.floor(dur * sr);
+        let phase = 0;
+        const baseFreq = heavyChorus ? 64 : 68;
+        for (let i = 0; i < len && startIdx + i < length; i++) {
+          const t = i / sr;
+          const freq = baseFreq + 92 * Math.exp(-t * 34);
+          phase += (2 * Math.PI * freq) / sr;
+          const bodyEnv = Math.exp(-t * (heavyChorus ? 6.2 : 10.5));
+          const clickEnv = Math.exp(-t * 210);
+          const sub = Math.sin(phase) * bodyEnv;
+          const punch = Math.sin(phase * 2) * 0.14 * Math.exp(-t * 24);
+          const click = (rng.nextBipolar() * 0.35 + Math.sin(2 * Math.PI * 1900 * t) * 0.5) * clickEnv * 0.22;
+          const s = Math.tanh((sub + punch + click) * 1.18) * velocity;
+          left[startIdx + i] += s;
+          right[startIdx + i] += s;
+        }
+      }
+
+      // 立体声干爽军鼓（200Hz 鼓身 + 1.8~5.5kHz 响弦瞬态，撞击看台后 Slapback 辨识度极高）
+      function addSnare(startSec, velocity, rimOnly) {
+        const startIdx = Math.floor(startSec * sr);
+        const dur = rimOnly ? 0.12 : 0.24;
+        const len = Math.floor(dur * sr);
+        const snapL = new BiquadFilterState(designBiquad('bandpass', 2450, sr, 0.9, 0));
+        const snapR = new BiquadFilterState(designBiquad('bandpass', 2780, sr, 0.9, 0));
+        const hpL = new BiquadFilterState(designBiquad('highpass', 520, sr, 0.707, 0));
+        const hpR = new BiquadFilterState(designBiquad('highpass', 520, sr, 0.707, 0));
+        let bodyPhase = 0;
+        for (let i = 0; i < len && startIdx + i < length; i++) {
+          const t = i / sr;
+          const f = rimOnly ? 440 : 196 + 95 * Math.exp(-t * 48);
+          bodyPhase += (2 * Math.PI * f) / sr;
+          const body = Math.sin(bodyPhase) * Math.exp(-t * (rimOnly ? 32 : 18)) * (rimOnly ? 0.42 : 0.62);
+          const nEnv = Math.exp(-t * (rimOnly ? 36 : 14.5));
+          const nL = hpL.process(snapL.process(rng.nextBipolar())) * nEnv * (rimOnly ? 0.45 : 1.05);
+          const nR = hpR.process(snapR.process(rng.nextBipolar())) * nEnv * (rimOnly ? 0.45 : 1.05);
+          const atk = i < 24 ? i / 24 : 1;
+          left[startIdx + i] += (body + nL * 0.78 + nR * 0.22) * velocity * atk;
+          right[startIdx + i] += (body + nR * 0.78 + nL * 0.22) * velocity * atk;
+        }
+      }
+
+      // 清脆闭镲 / 开镲
+      function addHat(startSec, velocity, open, pan) {
+        const startIdx = Math.floor(startSec * sr);
+        const dur = open ? 0.24 : 0.065;
+        const len = Math.floor(dur * sr);
+        const hp = new BiquadFilterState(designBiquad('highpass', 6200, sr, 0.85, 0));
+        const panAngle = (pan + 1) * 0.25 * Math.PI;
+        const gL = Math.cos(panAngle);
+        const gR = Math.sin(panAngle);
+        for (let i = 0; i < len && startIdx + i < length; i++) {
+          const t = i / sr;
+          const env = Math.exp(-t * (open ? 12 : 46));
+          const s = hp.process(rng.nextBipolar()) * env * velocity;
+          left[startIdx + i] += s * gL;
+          right[startIdx + i] += s * gR;
+        }
+      }
+
+      // 立体声电钢琴和弦（温暖钟琴泛音 + 宽立体声声像）
+      function addEPianoChord(startSec, notes, durSec, velocity) {
+        const startIdx = Math.floor(startSec * sr);
+        const len = Math.floor(durSec * sr);
+        const atkLen = Math.floor(0.012 * sr);
+        for (let nIdx = 0; nIdx < notes.length; nIdx++) {
+          const freq = midiToHz(notes[nIdx]);
+          const pan = -0.58 + (nIdx / Math.max(1, notes.length - 1)) * 1.16;
+          const panAngle = (pan + 1) * 0.25 * Math.PI;
+          const gL = Math.cos(panAngle);
+          const gR = Math.sin(panAngle);
+          const detuneR = 1.0014;
+          for (let i = 0; i < len && startIdx + i < length; i++) {
+            const t = i / sr;
+            const atk = i < atkLen ? i / atkLen : 1;
+            const rel = t > durSec - 0.14 ? Math.max(0, (durSec - t) / 0.14) : 1;
+            const env = atk * rel * Math.exp(-t * 1.45);
+            const tine = Math.exp(-t * 10.5) * 0.28;
+            const trem = 1 + 0.08 * Math.sin(2 * Math.PI * 3.8 * t + nIdx * 0.7);
+            const wL = (Math.sin(2 * Math.PI * freq * t) + 0.22 * Math.sin(2 * Math.PI * freq * 2 * t) + tine * Math.sin(2 * Math.PI * freq * 7 * t)) * env * trem;
+            const wR = (Math.sin(2 * Math.PI * freq * detuneR * t) + 0.22 * Math.sin(2 * Math.PI * freq * 2 * detuneR * t) + tine * Math.sin(2 * Math.PI * freq * 7 * t)) * env * trem;
+            left[startIdx + i] += wL * velocity * gL;
+            right[startIdx + i] += wR * velocity * gR;
+          }
+        }
+      }
+
+      // 808 贝斯长音线条
+      function addSubBass(startSec, midi, durSec, velocity) {
+        const startIdx = Math.floor(startSec * sr);
+        const len = Math.floor(durSec * sr);
+        const freq = midiToHz(midi);
+        const atkLen = Math.floor(0.018 * sr);
+        for (let i = 0; i < len && startIdx + i < length; i++) {
+          const t = i / sr;
+          const atk = i < atkLen ? i / atkLen : 1;
+          const rel = t > durSec - 0.08 ? Math.max(0, (durSec - t) / 0.08) : 1;
+          const env = atk * rel * Math.exp(-t * 0.65);
+          const s = (Math.sin(2 * Math.PI * freq * t) * 0.85 + Math.sin(2 * Math.PI * freq * 2 * t) * 0.18) * env * velocity;
+          left[startIdx + i] += s;
+          right[startIdx + i] += s;
+        }
+      }
+
+      // 舞台正中人声感主旋律 Lead（测试 M/S 脱箱前置定位与 0.56M 混响不糊人声）
+      function addCenterLead(startSec, midi, durSec, velocity) {
+        const startIdx = Math.floor(startSec * sr);
+        const len = Math.floor(durSec * sr);
+        const freq = midiToHz(midi);
+        const formant = new BiquadFilterState(designBiquad('peaking', 2100, sr, 2.2, 5.5));
+        const lp = new BiquadFilterState(designBiquad('lowpass', 3800, sr, 0.8, 0));
+        const atkLen = Math.floor(0.032 * sr);
+        for (let i = 0; i < len && startIdx + i < length; i++) {
+          const t = i / sr;
+          const vib = 1 + 0.0045 * Math.sin(2 * Math.PI * 5.4 * t) * Math.min(1, t * 3.5);
+          const f = freq * vib;
+          const atk = i < atkLen ? i / atkLen : 1;
+          const rel = t > durSec - 0.09 ? Math.max(0, (durSec - t) / 0.09) : 1;
+          const env = atk * rel * Math.exp(-t * 0.55);
+          const raw =
+            Math.sin(2 * Math.PI * f * t) * 0.68 +
+            Math.sin(2 * Math.PI * f * 2 * t) * 0.28 +
+            Math.sin(2 * Math.PI * f * 3 * t) * 0.12 +
+            Math.sin(2 * Math.PI * f * 4 * t) * 0.06;
+          const shaped = lp.process(formant.process(raw)) * env * velocity;
+          left[startIdx + i] += shaped;
+          right[startIdx + i] += shaped;
+        }
+      }
+
+      // Fm9 -> DbMaj7 -> AbMaj7 -> Eb6/9 巡演流行和弦进行
+      const chords = [
+        [53, 56, 60, 63, 67], // Fm9
+        [49, 53, 56, 60, 65], // DbMaj7
+        [56, 60, 63, 67, 70], // AbMaj9
+        [51, 55, 58, 60, 65], // Eb6/9
+      ];
+      const subMidi = [41, 37, 44, 39]; // F2 (87Hz), Db2 (69Hz), Ab2 (103Hz), Eb2 (77Hz)
+
+      for (let bar = 0; bar < totalBars; bar++) {
+        const isChorus = bar >= 4;
+        const barStart = bar * barSec;
+        const chord = chords[bar % 4];
+        const bassNote = subMidi[bar % 4];
+
+        // 电钢琴和弦（主歌柔和铺底，副歌宽广饱满切分）
+        if (!isChorus) {
+          addEPianoChord(barStart, chord, barSec * 0.92, 0.11);
+          addEPianoChord(barStart + beatSec * 2.5, chord.slice(1), beatSec * 1.35, 0.065);
+        } else {
+          addEPianoChord(barStart, chord, beatSec * 1.85, 0.165);
+          addEPianoChord(barStart + beatSec * 2, chord, beatSec * 1.45, 0.145);
+          // 副歌高八度晶莹点缀
+          addEPianoChord(barStart + beatSec * 3.5, [chord[2] + 12, chord[3] + 12], beatSec * 0.45, 0.08);
+        }
+
+        // 808 贝斯（副歌沉稳托底）
+        addSubBass(barStart, bassNote, isChorus ? beatSec * 1.9 : beatSec * 1.6, isChorus ? 0.28 : 0.13);
+        if (isChorus) {
+          addSubBass(barStart + beatSec * 2.5, bassNote, beatSec * 1.3, 0.25);
+        }
+
+        // 鼓组律动（刻意在第 4 拍后与第 8 小节留出呼吸感，放大 96/114ms 看台交叉回声听感！）
+        if (!isChorus) {
+          addKick(barStart, 0.32, false);
+          addKick(barStart + beatSec * 2.5, 0.26, false);
+          addSnare(barStart + beatSec * 1, 0.24, true);
+          addSnare(barStart + beatSec * 3, 0.3, bar === 3 ? false : true);
+          for (let h = 0; h < 8; h++) {
+            addHat(barStart + h * beatSec * 0.5, h % 2 === 0 ? 0.05 : 0.028, false, h % 2 === 0 ? -0.32 : 0.36);
+          }
+          // 第 4 小节结尾军鼓过门引爆副歌！
+          if (bar === 3) {
+            addSnare(barStart + beatSec * 3.5, 0.38, false);
+            addSnare(barStart + beatSec * 3.75, 0.48, false);
+          }
+        } else {
+          // 副歌全开：强劲 66Hz 胸腔底鼓 + 炸裂立体声干军鼓
+          addKick(barStart, 0.54, true);
+          addKick(barStart + beatSec * 1.5, 0.38, true);
+          addKick(barStart + beatSec * 2.5, 0.52, true);
+          addSnare(barStart + beatSec * 1, 0.58, false);
+          // 最后一小节第 3 拍干脆军鼓后留白 1 拍，让看台交叉回声和体育馆尾音彻底敞开！
+          addSnare(barStart + beatSec * 3, bar === 7 ? 0.64 : 0.56, false);
+          const hatSteps = bar === 7 ? 6 : 8;
+          for (let h = 0; h < hatSteps; h++) {
+            const isOpen = h === 6;
+            addHat(barStart + h * beatSec * 0.5, h % 2 === 0 ? 0.09 : 0.055, isOpen, h % 2 === 0 ? -0.45 : 0.45);
+          }
+        }
+      }
+
+      // 居中舞台主唱感 Lead 旋律（主歌低吟，副歌高亢）
+      const melody = [
+        // 主歌（前 4 小节）
+        [0.5, 72, 0.9, 0.14], [1.5, 75, 0.5, 0.13], [2.5, 77, 1.1, 0.14],
+        [4.5, 75, 0.85, 0.14], [5.5, 72, 0.5, 0.13], [6.25, 70, 1.2, 0.14],
+        // 副歌（后 4 小节，能量高昂）
+        [8.0, 77, 0.7, 0.24], [8.75, 80, 0.7, 0.26], [9.5, 79, 0.45, 0.23],
+        [10.0, 77, 0.9, 0.25], [11.0, 75, 0.85, 0.23],
+        [12.0, 80, 0.7, 0.27], [12.75, 84, 0.75, 0.28], [13.5, 82, 0.45, 0.25],
+        [14.0, 80, 0.95, 0.26], [15.0, 79, 0.5, 0.22],
+      ];
+      for (let m = 0; m < melody.length; m++) {
+        addCenterLead(melody[m][0], melody[m][1], melody[m][2], melody[m][3]);
+      }
+
+      // 标准化峰值至 -1.5 dBFS (0.84) 留足空间，并确保首尾无缝平滑
+      let peak = 0;
+      for (let i = 0; i < length; i++) {
+        const aL = Math.abs(left[i]);
+        const aR = Math.abs(right[i]);
+        if (aL > peak) peak = aL;
+        if (aR > peak) peak = aR;
+      }
+      const norm = peak > 1e-4 ? 0.84 / peak : 1;
+      const edgeFade = Math.floor(sr * 0.008);
+      for (let i = 0; i < length; i++) {
+        let env = 1;
+        if (i < edgeFade) env = i / edgeFade;
+        else if (i > length - edgeFade) env = (length - i) / edgeFade;
+        left[i] = Math.tanh(left[i] * norm) * env;
+        right[i] = Math.tanh(right[i] * norm) * env;
+      }
+
+      return { left, right, sampleRate: sr, durationSec };
+    }
+
+    // =========================================================================
+    // 3. 通用 5 级物理声学 Web Audio 节点图构造器（实时播放 & Offline 渲染共用！）
+    // =========================================================================
+
+    function createFiveStageConcertGraph(ctx, initialDsp) {
+      const input = ctx.createGain();
+      input.gain.value = 1;
+
+      const bypassGain = ctx.createGain();
+      bypassGain.gain.value = initialDsp.bypassGain;
+      const activeInGain = ctx.createGain();
+      activeInGain.gain.value = initialDsp.activeGain;
+      const wetOutGain = ctx.createGain();
+      wetOutGain.gain.value = initialDsp.activeGain;
+      const concertSum = ctx.createGain();
+      concertSum.gain.value = 1;
+      const activeBus = ctx.createGain();
+      activeBus.gain.value = 1;
+
+      // 并行零损耗纯导线直通支路（True Bypass）
+      input.connect(bypassGain);
+      bypassGain.connect(concertSum);
+
+      // Stage 1: 线阵 PA 5 段塑形 + 自动防削波 Preamp
+      const headroomGain = ctx.createGain();
+      headroomGain.gain.value = initialDsp.pa.headroomLinear;
+
+      const subsonicHp = ctx.createBiquadFilter();
+      subsonicHp.type = 'highpass';
+      subsonicHp.frequency.value = initialDsp.pa.subsonicHpfHz;
+      subsonicHp.Q.value = initialDsp.pa.subsonicHpfQ;
+
+      const subWallFilter = ctx.createBiquadFilter();
+      subWallFilter.type = 'peaking';
+      subWallFilter.frequency.value = initialDsp.pa.subWallHz;
+      subWallFilter.Q.value = initialDsp.pa.subWallQ;
+      subWallFilter.gain.value = initialDsp.pa.subWallDb;
+
+      const mudCutFilter = ctx.createBiquadFilter();
+      mudCutFilter.type = 'peaking';
+      mudCutFilter.frequency.value = initialDsp.pa.mudCutHz;
+      mudCutFilter.Q.value = initialDsp.pa.mudCutQ;
+      mudCutFilter.gain.value = initialDsp.pa.mudCutDb;
+
+      const hornPresenceFilter = ctx.createBiquadFilter();
+      hornPresenceFilter.type = 'peaking';
+      hornPresenceFilter.frequency.value = initialDsp.pa.hornPresenceHz;
+      hornPresenceFilter.Q.value = initialDsp.pa.hornPresenceQ;
+      hornPresenceFilter.gain.value = initialDsp.pa.hornPresenceDb;
+
+      const airAbsorptionFilter = ctx.createBiquadFilter();
+      airAbsorptionFilter.type = 'highshelf';
+      airAbsorptionFilter.frequency.value = initialDsp.pa.airAbsorptionHz;
+      airAbsorptionFilter.gain.value = initialDsp.pa.airAbsorptionDb;
+
+      input.connect(activeInGain);
+      activeInGain.connect(headroomGain);
+      headroomGain.connect(subsonicHp);
+      subsonicHp.connect(subWallFilter);
+      subWallFilter.connect(mudCutFilter);
+      mudCutFilter.connect(hornPresenceFilter);
+      hornPresenceFilter.connect(airAbsorptionFilter);
+
+      // Stage 2: M/S 主唱脱箱前置定位 + 145Hz 低频锁中 + 0.56M / 1.22S 差异化场馆发送
+      const msSplitter = ctx.createChannelSplitter(2);
+      const stageMerger = ctx.createChannelMerger(2);
+
+      const midInL = ctx.createGain();
+      const midInR = ctx.createGain();
+      midInL.gain.value = 0.5;
+      midInR.gain.value = 0.5;
+      const midBus = ctx.createGain();
+      midBus.gain.value = 1;
+
+      const sideInL = ctx.createGain();
+      const sideInR = ctx.createGain();
+      sideInL.gain.value = 0.5;
+      sideInR.gain.value = -0.5;
+      const sideBus = ctx.createGain();
+      sideBus.gain.value = 1;
+
+      const midDirectGain = ctx.createGain();
+      midDirectGain.gain.value = initialDsp.stage.midDirectGain;
+
+      const sideBassAnchor = ctx.createBiquadFilter();
+      sideBassAnchor.type = 'lowshelf';
+      sideBassAnchor.frequency.value = initialDsp.stage.sideBassAnchorHz;
+      sideBassAnchor.gain.value = initialDsp.stage.sideBassAnchorDb;
+
+      const sideGain = ctx.createGain();
+      sideGain.gain.value = initialDsp.stage.sideWidth;
+      const sideToL = ctx.createGain();
+      const sideToR = ctx.createGain();
+      sideToL.gain.value = 1;
+      sideToR.gain.value = -1;
+
+      // 13.5ms / 13.82ms 耳廓早到达簇 (1.6k~4.6kHz Pinna 带通)
+      const pinnaHp = ctx.createBiquadFilter();
+      pinnaHp.type = 'highpass';
+      pinnaHp.frequency.value = initialDsp.stage.frontPinnaHpHz;
+      pinnaHp.Q.value = 0.707;
+      const pinnaLp = ctx.createBiquadFilter();
+      pinnaLp.type = 'lowpass';
+      pinnaLp.frequency.value = initialDsp.stage.frontPinnaLpHz;
+      pinnaLp.Q.value = 0.707;
+      const frontArrivalGain = ctx.createGain();
+      frontArrivalGain.gain.value = initialDsp.stage.frontArrivalGain;
+      const frontDelayL = ctx.createDelay(0.05);
+      const frontDelayR = ctx.createDelay(0.05);
+      frontDelayL.delayTime.value = initialDsp.stage.frontArrivalLeftSec;
+      frontDelayR.delayTime.value = initialDsp.stage.frontArrivalRightSec;
+
+      airAbsorptionFilter.connect(msSplitter);
+      msSplitter.connect(midInL, 0);
+      msSplitter.connect(midInR, 1);
+      midInL.connect(midBus);
+      midInR.connect(midBus);
+
+      msSplitter.connect(sideInL, 0);
+      msSplitter.connect(sideInR, 1);
+      sideInL.connect(sideBus);
+      sideInR.connect(sideBus);
+
+      midBus.connect(midDirectGain);
+      midDirectGain.connect(stageMerger, 0, 0);
+      midDirectGain.connect(stageMerger, 0, 1);
+
+      midBus.connect(pinnaHp);
+      pinnaHp.connect(pinnaLp);
+      pinnaLp.connect(frontArrivalGain);
+      frontArrivalGain.connect(frontDelayL);
+      frontArrivalGain.connect(frontDelayR);
+      frontDelayL.connect(stageMerger, 0, 0);
+      frontDelayR.connect(stageMerger, 0, 1);
+
+      sideBus.connect(sideBassAnchor);
+      sideBassAnchor.connect(sideGain);
+      sideGain.connect(sideToL);
+      sideGain.connect(sideToR);
+      sideToL.connect(stageMerger, 0, 0);
+      sideToR.connect(stageMerger, 0, 1);
+      stageMerger.connect(activeBus);
+
+      // 差异化 M/S 场馆发送矩阵（0.56 * Mid + 1.22 * Side -> 200Hz~4600Hz）
+      const venueSendMidGain = ctx.createGain();
+      venueSendMidGain.gain.value = initialDsp.stage.venueSendMidGain;
+      const venueSendSideGain = ctx.createGain();
+      venueSendSideGain.gain.value = initialDsp.stage.venueSendSideGain;
+      const venueSideToL = ctx.createGain();
+      const venueSideToR = ctx.createGain();
+      venueSideToL.gain.value = 1;
+      venueSideToR.gain.value = -1;
+      const venueSendMerger = ctx.createChannelMerger(2);
+      const venueSendHp = ctx.createBiquadFilter();
+      venueSendHp.type = 'highpass';
+      venueSendHp.frequency.value = initialDsp.stage.venueSendHpHz;
+      venueSendHp.Q.value = 0.707;
+      const venueSendLp = ctx.createBiquadFilter();
+      venueSendLp.type = 'lowpass';
+      venueSendLp.frequency.value = initialDsp.stage.venueSendLpHz;
+      venueSendLp.Q.value = 0.707;
+
+      midBus.connect(venueSendMidGain);
+      venueSendMidGain.connect(venueSendMerger, 0, 0);
+      venueSendMidGain.connect(venueSendMerger, 0, 1);
+      sideBus.connect(venueSendSideGain);
+      venueSendSideGain.connect(venueSideToL);
+      venueSendSideGain.connect(venueSideToR);
+      venueSideToL.connect(venueSendMerger, 0, 0);
+      venueSideToR.connect(venueSendMerger, 0, 1);
+      venueSendMerger.connect(venueSendHp);
+      venueSendHp.connect(venueSendLp);
+
+      // Stage 3A: 343m/s 立体声看台交叉回声网络 (Arena Cross-Slapback 210~2950Hz)
+      const slapSplitter = ctx.createChannelSplitter(2);
+      const slapMerger = ctx.createChannelMerger(2);
+      const slapDelayL = ctx.createDelay(0.35);
+      const slapDelayR = ctx.createDelay(0.35);
+      slapDelayL.delayTime.value = initialDsp.slapback.delayLeftSec;
+      slapDelayR.delayTime.value = initialDsp.slapback.delayRightSec;
+
+      const slapHpL = ctx.createBiquadFilter();
+      slapHpL.type = 'highpass';
+      slapHpL.frequency.value = initialDsp.slapback.hpfHz;
+      slapHpL.Q.value = 0.707;
+      const slapLpL = ctx.createBiquadFilter();
+      slapLpL.type = 'lowpass';
+      slapLpL.frequency.value = initialDsp.slapback.lpfHz;
+      slapLpL.Q.value = 0.707;
+
+      const slapHpR = ctx.createBiquadFilter();
+      slapHpR.type = 'highpass';
+      slapHpR.frequency.value = initialDsp.slapback.hpfHz;
+      slapHpR.Q.value = 0.707;
+      const slapLpR = ctx.createBiquadFilter();
+      slapLpR.type = 'lowpass';
+      slapLpR.frequency.value = initialDsp.slapback.lpfHz;
+      slapLpR.Q.value = 0.707;
+
+      const slapFbLtoR = ctx.createGain();
+      const slapFbRtoL = ctx.createGain();
+      slapFbLtoR.gain.value = initialDsp.slapback.feedback;
+      slapFbRtoL.gain.value = initialDsp.slapback.feedback;
+      const slapbackMixGain = ctx.createGain();
+      slapbackMixGain.gain.value = initialDsp.slapback.mixGain;
+
+      venueSendLp.connect(slapSplitter);
+      slapSplitter.connect(slapDelayL, 0);
+      slapDelayL.connect(slapHpL);
+      slapHpL.connect(slapLpL);
+      slapLpL.connect(slapMerger, 0, 1);
+      slapLpL.connect(slapFbLtoR);
+      slapFbLtoR.connect(slapDelayR);
+
+      slapSplitter.connect(slapDelayR, 1);
+      slapDelayR.connect(slapHpR);
+      slapHpR.connect(slapLpR);
+      slapLpR.connect(slapMerger, 0, 0);
+      slapLpR.connect(slapFbRtoL);
+      slapFbRtoL.connect(slapDelayL);
+
+      slapMerger.connect(slapbackMixGain);
+      slapbackMixGain.connect(activeBus);
+
+      // Stage 3B & 4: Parseval L2 校准场馆物理卷积 (normalize = false) + 席位附加预延迟
+      const reverbPreDelay = ctx.createDelay(0.1);
+      reverbPreDelay.delayTime.value = initialDsp.reverb.extraPreDelaySec;
+      const convolver = ctx.createConvolver();
+      convolver.normalize = false;
+      const reverbWetGain = ctx.createGain();
+      reverbWetGain.gain.value = initialDsp.reverb.wetGain;
+
+      venueSendLp.connect(reverbPreDelay);
+      reverbPreDelay.connect(convolver);
+      convolver.connect(reverbWetGain);
+      reverbWetGain.connect(activeBus);
+
+      activeBus.connect(wetOutGain);
+      wetOutGain.connect(concertSum);
+
+      // 尾部软限幅器防爆音 + 万人声浪并入点（位于限幅之前、前级能量探测之后）
+      const mixBeforeLimiter = ctx.createGain();
+      mixBeforeLimiter.gain.value = 1;
+      const crowdGain = ctx.createGain();
+      crowdGain.gain.value = 0;
+
+      const limiter = ctx.createDynamicsCompressor();
+      limiter.threshold.value = -1.5;
+      limiter.knee.value = 8;
+      limiter.ratio.value = 10;
+      limiter.attack.value = 0.003;
+      limiter.release.value = 0.14;
+
+      concertSum.connect(mixBeforeLimiter);
+      crowdGain.connect(mixBeforeLimiter);
+      mixBeforeLimiter.connect(limiter);
+
+      return {
+        input,
+        concertSum,
+        mixBeforeLimiter,
+        crowdGain,
+        limiter,
+        bypassGain,
+        activeInGain,
+        wetOutGain,
+        headroomGain,
+        subWallFilter,
+        mudCutFilter,
+        hornPresenceFilter,
+        airAbsorptionFilter,
+        midDirectGain,
+        sideBassAnchor,
+        sideGain,
+        frontArrivalGain,
+        venueSendMidGain,
+        venueSendSideGain,
+        slapDelayL,
+        slapDelayR,
+        slapFbLtoR,
+        slapFbRtoL,
+        slapbackMixGain,
+        reverbPreDelay,
+        convolver,
+        reverbWetGain,
+      };
+    }
+
+    // =========================================================================
+    // 4. 高保真 24-bit / 16-bit PCM WAV 编码器（带轻微 TPDF 抖动防量化失真）
+    // =========================================================================
+
+    function encodeAudioBufferToWavBlob(audioBuffer, bitDepth) {
+      const bits = bitDepth === 16 ? 16 : 24;
+      const numChannels = Math.min(2, audioBuffer.numberOfChannels);
+      const sampleRate = audioBuffer.sampleRate;
+      const frameCount = audioBuffer.length;
+      const bytesPerSample = bits / 8;
+      const blockAlign = numChannels * bytesPerSample;
+      const dataSize = frameCount * blockAlign;
+      const buffer = new ArrayBuffer(44 + dataSize);
+      const view = new DataView(buffer);
+
+      const writeStr = (offset, str) => {
+        for (let i = 0; i < str.length; i++) {
+          view.setUint8(offset + i, str.charCodeAt(i));
+        }
+      };
+
+      writeStr(0, 'RIFF');
+      view.setUint32(4, 36 + dataSize, true);
+      writeStr(8, 'WAVE');
+      writeStr(12, 'fmt ');
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true); // PCM
+      view.setUint16(22, numChannels, true);
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, sampleRate * blockAlign, true);
+      view.setUint16(32, blockAlign, true);
+      view.setUint16(34, bits, true);
+      writeStr(36, 'data');
+      view.setUint32(40, dataSize, true);
+
+      const ch0 = audioBuffer.getChannelData(0);
+      const ch1 = numChannels > 1 ? audioBuffer.getChannelData(1) : ch0;
+      const ditherRng = new XorShift32(0x2468ace1);
+
+      let offset = 44;
+      if (bits === 24) {
+        const scale = 8388607;
+        for (let i = 0; i < frameCount; i++) {
+          for (let ch = 0; ch < numChannels; ch++) {
+            const raw = ch === 0 ? ch0[i] : ch1[i];
+            const clamped = raw > 1 ? 1 : raw < -1 ? -1 : raw;
+            const dither = (ditherRng.nextUnit() - ditherRng.nextUnit()) * 0.5;
+            let s = Math.round(clamped * scale + dither);
+            if (s > 8388607) s = 8388607;
+            else if (s < -8388608) s = -8388608;
+            view.setUint8(offset, s & 0xff);
+            view.setUint8(offset + 1, (s >> 8) & 0xff);
+            view.setUint8(offset + 2, (s >> 16) & 0xff);
+            offset += 3;
+          }
+        }
+      } else {
+        const scale = 32767;
+        for (let i = 0; i < frameCount; i++) {
+          for (let ch = 0; ch < numChannels; ch++) {
+            const raw = ch === 0 ? ch0[i] : ch1[i];
+            const clamped = raw > 1 ? 1 : raw < -1 ? -1 : raw;
+            const dither = (ditherRng.nextUnit() - ditherRng.nextUnit()) * 0.5;
+            let s = Math.round(clamped * scale + dither);
+            if (s > 32767) s = 32767;
+            else if (s < -32768) s = -32768;
+            view.setInt16(offset, s, true);
+            offset += 2;
+          }
+        }
+      }
+
+      return new Blob([buffer], { type: 'audio/wav' });
+    }
+
+    // =========================================================================
+    // 5. 实时音频引擎控制器 + 离线极速渲染器
+    // =========================================================================
+
+    class ConcertWorkbenchEngine {
+      constructor() {
+        this.settings = { ...CONCERT_MODE_DEFAULTS };
+        this.holdBypass = false;
+        this.lockBypass = false;
+        this.volume = 0.84;
+        this.loopEnabled = true;
+
+        this.ctx = null;
+        this.graph = null;
+        this.masterGain = null;
+        this.energyAnalyser = null;
+        this.energyBuf = null;
+        this.spectrumAnalyser = null;
+        this.freqData = null;
+
+        this.irCache = new Map();
+        this.irPending = new Map();
+        this.irSwapTimer = null;
+        this.irSwapSeq = 0;
+
+        this.crowdRawCache = null;
+        this.crowdBuffer = null;
+        this.crowdPending = null;
+        this.crowdSource = null;
+        this.crowdStopTimer = null;
+        this.crowdSmoothedEnergy = 0.24;
+        this.crowdLastPollMs = 0;
+        this.crowdReactiveSnapshot = { gain: 0, surgeMultiplier: 1, energyNorm: 0, musicDbfs: -60 };
+
+        this.demoBuffer = null;
+        this.currentBuffer = null;
+        this.sourceMode = 'demo'; // 'demo' | 'file'
+        this.trackTitle = '内置试音曲 · 巡演律动测试 Loop (主歌→副歌)';
+        this.trackFileBase = '内置现场试音Loop';
+
+        this.sourceNode = null;
+        this.isPlaying = false;
+        this.startedAtCtxTime = 0;
+        this.offsetSec = 0;
+        this.playbackGen = 0;
+      }
+
+      isBypassed() {
+        return this.holdBypass || this.lockBypass;
+      }
+
+      getCurrentDsp() {
+        return computeConcertDspParams(this.settings, this.isBypassed());
+      }
+
+      async ensureAudioContext() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          this.ctx = new AudioCtx();
+          const initialDsp = this.getCurrentDsp();
+          this.graph = createFiveStageConcertGraph(this.ctx, initialDsp);
+
+          this.energyAnalyser = this.ctx.createAnalyser();
+          this.energyAnalyser.fftSize = 256;
+          this.energyAnalyser.smoothingTimeConstant = 0.65;
+          this.energyBuf = new Float32Array(this.energyAnalyser.fftSize);
+
+          this.masterGain = this.ctx.createGain();
+          this.masterGain.gain.value = this.perceptualVolume(this.volume);
+
+          this.spectrumAnalyser = this.ctx.createAnalyser();
+          this.spectrumAnalyser.fftSize = 1024;
+          this.spectrumAnalyser.smoothingTimeConstant = 0.8;
+          this.freqData = new Uint8Array(this.spectrumAnalyser.frequencyBinCount);
+
+          // 挂接前级无反馈能量分析器（位于 concertSum 旁路侦听，不包含万人声浪）
+          this.graph.concertSum.connect(this.energyAnalyser);
+          this.graph.limiter.connect(this.masterGain);
+          this.masterGain.connect(this.spectrumAnalyser);
+          this.spectrumAnalyser.connect(this.ctx.destination);
+
+          // 首次创建内置试音 Loop 缓冲
+          this.ensureDemoBuffer();
+          if (!this.currentBuffer) {
+            this.currentBuffer = this.demoBuffer;
+          }
+          this.applyDspSmoothly(true);
+        }
+        if (this.ctx.state === 'suspended') {
+          await this.ctx.resume();
+        }
+        return this.ctx;
+      }
+
+      ensureDemoBuffer() {
+        if (!this.ctx) return null;
+        if (!this.demoBuffer) {
+          const raw = synthesizeConcertDemoLoopBuffer(this.ctx.sampleRate);
+          const buf = this.ctx.createBuffer(2, raw.left.length, raw.sampleRate);
+          buf.getChannelData(0).set(raw.left);
+          buf.getChannelData(1).set(raw.right);
+          this.demoBuffer = buf;
+        }
+        return this.demoBuffer;
+      }
+
+      perceptualVolume(v) {
+        const x = clampRange(v, 0, 1);
+        return x <= 0.001 ? 0 : Math.pow(x, 1.85);
+      }
+
+      setVolume(v) {
+        this.volume = clampRange(v, 0, 1);
+        if (this.ctx && this.masterGain) {
+          const now = this.ctx.currentTime;
+          this.anchorParam(this.masterGain.gain, now);
+          this.masterGain.gain.setTargetAtTime(this.perceptualVolume(this.volume), now, 0.018);
+        }
+      }
+
+      anchorParam(param, now) {
+        if (!param) return;
+        try {
+          if (typeof param.cancelAndHoldAtTime === 'function') {
+            param.cancelAndHoldAtTime(now);
+            return;
+          }
+          param.cancelScheduledValues(now);
+          param.setValueAtTime(param.value, now);
+        } catch (e) {
+          // 忽略浏览器兼容性异常
+        }
+      }
+
+      ensureVenueIrAsync(venue) {
+        if (!this.ctx) return Promise.reject(new Error('AudioContext 未初始化'));
+        const cached = this.irCache.get(venue);
+        if (cached) return Promise.resolve(cached);
+        const pending = this.irPending.get(venue);
+        if (pending) return pending;
+        const ctx = this.ctx;
+        const p = synthesizeConcertVenueImpulseAsync(venue, ctx.sampleRate, true)
+          .then((ir) => {
+            const buf = ctx.createBuffer(2, ir.left.length, ir.sampleRate);
+            buf.getChannelData(0).set(ir.left);
+            buf.getChannelData(1).set(ir.right);
+            this.irCache.set(venue, buf);
+            return buf;
+          })
+          .finally(() => {
+            if (this.irPending.get(venue) === p) this.irPending.delete(venue);
+          });
+        this.irPending.set(venue, p);
+        return p;
+      }
+
+      ensureCrowdBufferAsync() {
+        if (!this.ctx) return Promise.reject(new Error('AudioContext 未初始化'));
+        if (this.crowdBuffer) return Promise.resolve(this.crowdBuffer);
+        if (this.crowdPending) return this.crowdPending;
+        const ctx = this.ctx;
+        const p = synthesizeConcertCrowdSamplesAsync(ctx.sampleRate, true)
+          .then((crowd) => {
+            this.crowdRawCache = crowd;
+            let buf;
+            try {
+              buf = ctx.createBuffer(2, crowd.left.length, crowd.sampleRate);
+              buf.getChannelData(0).set(crowd.left);
+              buf.getChannelData(1).set(crowd.right);
+            } catch (e) {
+              buf = ctx.createBuffer(2, crowd.left.length, ctx.sampleRate);
+              buf.getChannelData(0).set(crowd.left);
+              buf.getChannelData(1).set(crowd.right);
+            }
+            this.crowdBuffer = buf;
+            return buf;
+          })
+          .catch((err) => {
+            this.crowdPending = null;
+            throw err;
+          });
+        this.crowdPending = p;
+        return p;
+      }
+
+      swapConvolverIrSmoothly(ir, targetWetGain, immediate) {
+        if (!this.ctx || !this.graph) return;
+        const ctx = this.ctx;
+        const g = this.graph;
+        if (this.irSwapTimer !== null) {
+          clearTimeout(this.irSwapTimer);
+          this.irSwapTimer = null;
+        }
+        const now = ctx.currentTime;
+        const curWet = g.reverbWetGain.gain.value;
+        const needsSwap = g.convolver.buffer !== ir;
+
+        if (needsSwap && !immediate && g.convolver.buffer !== null && curWet > 0.01) {
+          const seq = ++this.irSwapSeq;
+          this.anchorParam(g.reverbWetGain.gain, now);
+          g.reverbWetGain.gain.linearRampToValueAtTime(0, now + 0.018);
+          this.irSwapTimer = setTimeout(() => {
+            this.irSwapTimer = null;
+            if (seq !== this.irSwapSeq || !this.ctx || !this.graph) return;
+            const liveDsp = this.getCurrentDsp();
+            if (!liveDsp.active) return;
+            g.convolver.normalize = false;
+            g.convolver.buffer = ir;
+            const tNow = this.ctx.currentTime;
+            this.anchorParam(g.reverbWetGain.gain, tNow);
+            g.reverbWetGain.gain.linearRampToValueAtTime(liveDsp.reverb.wetGain, tNow + 0.03);
+          }, 20);
+          return;
+        }
+
+        if (needsSwap) {
+          g.convolver.normalize = false;
+          g.convolver.buffer = ir;
+        }
+        this.anchorParam(g.reverbWetGain.gain, now);
+        if (immediate) {
+          g.reverbWetGain.gain.setValueAtTime(targetWetGain, now);
+        } else {
+          g.reverbWetGain.gain.setTargetAtTime(targetWetGain, now, 0.025);
+        }
+      }
+
+      applyDspSmoothly(immediate) {
+        if (!this.ctx || !this.graph) return;
+        const ctx = this.ctx;
+        const g = this.graph;
+        const now = ctx.currentTime;
+        const tau = 0.024;
+        const dsp = this.getCurrentDsp();
+
+        const setP = (param, val) => {
+          this.anchorParam(param, now);
+          if (immediate) param.setValueAtTime(val, now);
+          else param.setTargetAtTime(val, now, tau);
+        };
+
+        // 并行纯导线零相位切换
+        setP(g.bypassGain.gain, dsp.bypassGain);
+        setP(g.activeInGain.gain, dsp.activeGain);
+        setP(g.wetOutGain.gain, dsp.activeGain);
+
+        // Stage 1: PA 5 段塑形
+        setP(g.headroomGain.gain, dsp.pa.headroomLinear);
+        setP(g.subWallFilter.gain, dsp.pa.subWallDb);
+        setP(g.mudCutFilter.gain, dsp.pa.mudCutDb);
+        setP(g.hornPresenceFilter.gain, dsp.pa.hornPresenceDb);
+        setP(g.airAbsorptionFilter.gain, dsp.pa.airAbsorptionDb);
+
+        // Stage 2: M/S 前置舞台与差异化混响发送
+        setP(g.midDirectGain.gain, dsp.stage.midDirectGain);
+        setP(g.sideGain.gain, dsp.stage.sideWidth);
+        setP(g.sideBassAnchor.gain, dsp.stage.sideBassAnchorDb);
+        setP(g.frontArrivalGain.gain, dsp.stage.frontArrivalGain);
+        setP(g.venueSendMidGain.gain, dsp.stage.venueSendMidGain);
+        setP(g.venueSendSideGain.gain, dsp.stage.venueSendSideGain);
+
+        // Stage 3A: 343m/s 看台交叉回声 Slapback
+        setP(g.slapDelayL.delayTime, dsp.slapback.delayLeftSec);
+        setP(g.slapDelayR.delayTime, dsp.slapback.delayRightSec);
+        setP(g.slapFbLtoR.gain, dsp.slapback.feedback);
+        setP(g.slapFbRtoL.gain, dsp.slapback.feedback);
+        setP(g.slapbackMixGain.gain, dsp.slapback.mixGain);
+
+        // Stage 3B & 4: 场馆卷积 + 席位附加预延迟
+        setP(g.reverbPreDelay.delayTime, dsp.reverb.extraPreDelaySec);
+
+        if (!dsp.active) {
+          if (this.irSwapTimer !== null) {
+            clearTimeout(this.irSwapTimer);
+            this.irSwapTimer = null;
+          }
+          this.irSwapSeq += 1;
+          setP(g.reverbWetGain.gain, 0);
+        } else {
+          const targetVenue = dsp.venue;
+          const cached = this.irCache.get(targetVenue);
+          if (cached) {
+            this.swapConvolverIrSmoothly(cached, dsp.reverb.wetGain, immediate);
+          } else {
+            const seq = ++this.irSwapSeq;
+            this.ensureVenueIrAsync(targetVenue)
+              .then((ir) => {
+                if (seq !== this.irSwapSeq) return;
+                const liveDsp = this.getCurrentDsp();
+                if (!liveDsp.active || liveDsp.venue !== targetVenue) return;
+                this.swapConvolverIrSmoothly(ir, liveDsp.reverb.wetGain, false);
+              })
+              .catch(() => {});
+          }
+        }
+
+        // Stage 5: 万人声浪同步
+        this.syncCrowdPlayback(immediate);
+      }
+
+      isCrowdAudible() {
+        return (
+          this.settings.enabled &&
+          !this.isBypassed() &&
+          this.isPlaying &&
+          this.settings.crowdLevel > 0.001
+        );
+      }
+
+      syncCrowdPlayback(immediate) {
+        if (!this.ctx || !this.graph) return;
+        const ctx = this.ctx;
+        const crowdGain = this.graph.crowdGain;
+        const now = ctx.currentTime;
+        const audible = this.isCrowdAudible();
+
+        if (!audible) {
+          this.anchorParam(crowdGain.gain, now);
+          if (immediate) crowdGain.gain.setValueAtTime(0, now);
+          else crowdGain.gain.linearRampToValueAtTime(0, now + 0.11);
+
+          if (this.crowdSource && this.crowdStopTimer === null) {
+            this.crowdStopTimer = setTimeout(() => {
+              this.crowdStopTimer = null;
+              if (!this.isCrowdAudible() && this.crowdSource) {
+                try {
+                  this.crowdSource.stop();
+                  this.crowdSource.disconnect();
+                } catch (e) {}
+                this.crowdSource = null;
+              }
+            }, 160);
+          }
+          return;
+        }
+
+        if (this.crowdStopTimer !== null) {
+          clearTimeout(this.crowdStopTimer);
+          this.crowdStopTimer = null;
+        }
+
+        const startWithBuffer = (buf) => {
+          if (!this.ctx || !this.graph || !this.isCrowdAudible()) return;
+          if (!this.crowdSource) {
+            const src = ctx.createBufferSource();
+            src.buffer = buf;
+            src.loop = true;
+            src.connect(crowdGain);
+            src.start(0);
+            this.crowdSource = src;
+          }
+          const tNow = ctx.currentTime;
+          const live = computeConcertCrowdReactiveGain(
+            this.settings.crowdLevel,
+            this.settings.venue,
+            0,
+            true,
+            this.crowdSmoothedEnergy
+          );
+          this.anchorParam(crowdGain.gain, tNow);
+          crowdGain.gain.setTargetAtTime(live.gain, tNow, immediate ? 0.02 : 0.08);
+        };
+
+        if (this.crowdBuffer) {
+          startWithBuffer(this.crowdBuffer);
+        } else {
+          this.ensureCrowdBufferAsync().then(startWithBuffer).catch(() => {});
+        }
+      }
+
+      tickCrowdEnvelope() {
+        const active = this.isCrowdAudible();
+        if (!this.ctx || !this.graph || !this.energyAnalyser || !this.energyBuf) {
+          this.crowdReactiveSnapshot = { gain: 0, surgeMultiplier: 1, energyNorm: 0, musicDbfs: -60 };
+          return this.crowdReactiveSnapshot;
+        }
+
+        this.energyAnalyser.getFloatTimeDomainData(this.energyBuf);
+        let sumSq = 0;
+        for (let i = 0; i < this.energyBuf.length; i++) {
+          const s = this.energyBuf[i];
+          sumSq += s * s;
+        }
+        const rms = Math.sqrt(sumSq / this.energyBuf.length);
+        const musicDbfs = rms > 1e-5 ? 20 * Math.log10(rms) : -60;
+
+        const nowMs = performance.now();
+        const dtSec = this.crowdLastPollMs > 0
+          ? clampRange((nowMs - this.crowdLastPollMs) / 1000, 0.016, 0.25)
+          : 0.016;
+        this.crowdLastPollMs = nowMs;
+
+        const targetEnergy = this.isPlaying ? computeConcertMusicEnergyNorm(rms) : 0;
+        this.crowdSmoothedEnergy = stepConcertCrowdEnvelope(this.crowdSmoothedEnergy, targetEnergy, dtSec);
+
+        const reactive = computeConcertCrowdReactiveGain(
+          this.settings.crowdLevel,
+          this.settings.venue,
+          rms,
+          active,
+          this.crowdSmoothedEnergy
+        );
+
+        if (active && this.crowdSource) {
+          const now = this.ctx.currentTime;
+          this.anchorParam(this.graph.crowdGain.gain, now);
+          this.graph.crowdGain.gain.setTargetAtTime(reactive.gain, now, 0.085);
+        }
+
+        this.crowdReactiveSnapshot = {
+          gain: reactive.gain,
+          surgeMultiplier: reactive.surgeMultiplier,
+          energyNorm: this.crowdSmoothedEnergy,
+          musicDbfs,
+        };
+        return this.crowdReactiveSnapshot;
+      }
+
+      getLimiterReductionDb() {
+        if (!this.graph || !this.graph.limiter) return 0;
+        const r = this.graph.limiter.reduction;
+        return Number.isFinite(r) ? Math.min(0, r) : 0;
+      }
+
+      getDurationSec() {
+        return this.currentBuffer ? this.currentBuffer.duration : 16.0;
+      }
+
+      getCurrentTimeSec() {
+        const dur = this.getDurationSec();
+        if (!this.isPlaying || !this.ctx) {
+          return clampRange(this.offsetSec, 0, dur);
+        }
+        const elapsed = this.ctx.currentTime - this.startedAtCtxTime;
+        if (this.loopEnabled && dur > 0) {
+          return ((this.offsetSec + elapsed) % dur + dur) % dur;
+        }
+        return clampRange(this.offsetSec + elapsed, 0, dur);
+      }
+
+      stopSourceNode() {
+        this.playbackGen += 1;
+        if (this.sourceNode) {
+          try {
+            this.sourceNode.onended = null;
+            this.sourceNode.stop();
+            this.sourceNode.disconnect();
+          } catch (e) {}
+          this.sourceNode = null;
+        }
+      }
+
+      async playFrom(sec) {
+        await this.ensureAudioContext();
+        if (!this.currentBuffer) {
+          this.ensureDemoBuffer();
+          this.currentBuffer = this.demoBuffer;
+        }
+        const dur = this.currentBuffer.duration;
+        let startSec = Number.isFinite(sec) ? sec : this.offsetSec;
+        if (startSec >= dur - 0.05) startSec = 0;
+        startSec = clampRange(startSec, 0, Math.max(0, dur - 0.01));
+
+        this.stopSourceNode();
+        const gen = this.playbackGen;
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.currentBuffer;
+        src.loop = this.loopEnabled;
+        src.connect(this.graph.input);
+        src.onended = () => {
+          if (gen !== this.playbackGen) return;
+          if (!this.loopEnabled && this.isPlaying) {
+            this.isPlaying = false;
+            this.offsetSec = 0;
+            this.sourceNode = null;
+            this.syncCrowdPlayback(false);
+            if (typeof this.onStateChange === 'function') this.onStateChange();
+          }
+        };
+
+        this.offsetSec = startSec;
+        this.startedAtCtxTime = this.ctx.currentTime;
+        this.isPlaying = true;
+        this.sourceNode = src;
+        src.start(0, startSec);
+
+        // 预热当前场馆 IR 与万人声浪
+        this.applyDspSmoothly(false);
+        this.syncCrowdPlayback(false);
+        if (typeof this.onStateChange === 'function') this.onStateChange();
+      }
+
+      pause() {
+        if (!this.isPlaying) return;
+        this.offsetSec = this.getCurrentTimeSec();
+        this.stopSourceNode();
+        this.isPlaying = false;
+        this.syncCrowdPlayback(false);
+        if (typeof this.onStateChange === 'function') this.onStateChange();
+      }
+
+      async togglePlay() {
+        if (this.isPlaying) {
+          this.pause();
+        } else {
+          await this.playFrom(this.offsetSec);
+        }
+      }
+
+      seekTo(sec) {
+        const dur = this.getDurationSec();
+        const clamped = clampRange(sec, 0, Math.max(0, dur - 0.01));
+        if (this.isPlaying) {
+          this.playFrom(clamped);
+        } else {
+          this.offsetSec = clamped;
+          if (typeof this.onStateChange === 'function') this.onStateChange();
+        }
+      }
+
+      setLoopEnabled(flag) {
+        this.loopEnabled = Boolean(flag);
+        if (this.sourceNode) {
+          this.sourceNode.loop = this.loopEnabled;
+        }
+      }
+
+      async switchToDemoLoop(autoPlay) {
+        await this.ensureAudioContext();
+        this.ensureDemoBuffer();
+        this.sourceMode = 'demo';
+        this.currentBuffer = this.demoBuffer;
+        this.trackTitle = '内置试音曲 · 巡演律动测试 Loop (主歌→副歌)';
+        this.trackFileBase = '内置现场试音Loop';
+        this.offsetSec = 0;
+        if (autoPlay) {
+          await this.playFrom(0);
+        } else {
+          this.pause();
+        }
+      }
+
+      async loadLocalFile(file) {
+        await this.ensureAudioContext();
+        const arrayBuf = await file.arrayBuffer();
+        const decoded = await this.ctx.decodeAudioData(arrayBuf.slice(0));
+        this.sourceMode = 'file';
+        this.currentBuffer = decoded;
+        this.trackTitle = file.name;
+        this.trackFileBase = file.name.replace(/\.[^/.]+$/, '') || '演唱会音频';
+        this.offsetSec = 0;
+        await this.playFrom(0);
+        return decoded;
+      }
+
+      updateSettings(partial) {
+        Object.assign(this.settings, partial);
+        this.applyDspSmoothly(false);
+      }
+
+      setHoldBypass(flag) {
+        const next = Boolean(flag);
+        if (this.holdBypass === next) return;
+        this.holdBypass = next;
+        this.applyDspSmoothly(false);
+      }
+
+      setLockBypass(flag) {
+        const next = Boolean(flag);
+        if (this.lockBypass === next) return;
+        this.lockBypass = next;
+        this.applyDspSmoothly(false);
+      }
+
+      // 离线渲染整首歌曲为演唱会现场版 AudioBuffer（含动态万人声浪自动化与尾部自然混响余韵）
+      async renderOfflineConcert(onProgress) {
+        const report = (pct, label) => {
+          if (typeof onProgress === 'function') onProgress(pct, label);
+        };
+
+        await this.ensureAudioContext();
+        const sourceBuf = this.currentBuffer || this.ensureDemoBuffer();
+        if (!sourceBuf) throw new Error('当前没有可渲染的音频数据');
+
+        const sr = sourceBuf.sampleRate;
+        const dsp = computeConcertDspParams({ ...this.settings, enabled: true }, false);
+        const spec = CONCERT_VENUE_SPECS[dsp.venue];
+        const tailSec = Math.min(4.2, spec.durationSec + 0.35);
+        const totalDurationSec = sourceBuf.duration + tailSec;
+        const totalFrames = Math.ceil(totalDurationSec * sr);
+
+        report(12, `正在合成「${CONCERT_VENUE_META[dsp.venue].name}」Parseval L2 场馆物理脉冲...`);
+        const irRaw = await synthesizeConcertVenueImpulseAsync(dsp.venue, sr, true);
+
+        let crowdRaw = null;
+        if (dsp.crowd.enabled) {
+          report(28, '正在准备 14 秒四共振峰万人现场声浪母带...');
+          if (this.crowdRawCache) {
+            crowdRaw = this.crowdRawCache;
+          } else {
+            crowdRaw = await synthesizeConcertCrowdSamplesAsync(sr, true);
+            this.crowdRawCache = crowdRaw;
+          }
+        }
+
+        report(42, '正在构建 5 级物理声学离线渲染图...');
+        const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+        const offlineCtx = new OfflineCtx(2, totalFrames, sr);
+        const offGraph = createFiveStageConcertGraph(offlineCtx, dsp);
+
+        // 注入校准后的场馆物理脉冲
+        const irAudioBuf = offlineCtx.createBuffer(2, irRaw.left.length, irRaw.sampleRate);
+        irAudioBuf.getChannelData(0).set(irRaw.left);
+        irAudioBuf.getChannelData(1).set(irRaw.right);
+        offGraph.convolver.normalize = false;
+        offGraph.convolver.buffer = irAudioBuf;
+
+        // 写入输入音源（单声道自动对称复制为立体声）
+        const inAudioBuf = offlineCtx.createBuffer(2, sourceBuf.length, sr);
+        const srcL = sourceBuf.getChannelData(0);
+        const srcR = sourceBuf.numberOfChannels > 1 ? sourceBuf.getChannelData(1) : srcL;
+        inAudioBuf.getChannelData(0).set(srcL);
+        inAudioBuf.getChannelData(1).set(srcR);
+
+        const musicSrc = offlineCtx.createBufferSource();
+        musicSrc.buffer = inAudioBuf;
+        musicSrc.connect(offGraph.input);
+        musicSrc.start(0);
+
+        // 若启用万人现场声浪，预扫描原曲每 125ms RMS 驱动动态沸腾自动化包络
+        if (dsp.crowd.enabled && crowdRaw) {
+          report(54, '正在分析全曲副歌能量动态，编排万人声浪沸腾曲线...');
+          let crowdAudioBuf;
+          try {
+            crowdAudioBuf = offlineCtx.createBuffer(2, crowdRaw.left.length, crowdRaw.sampleRate);
+            crowdAudioBuf.getChannelData(0).set(crowdRaw.left);
+            crowdAudioBuf.getChannelData(1).set(crowdRaw.right);
+          } catch (e) {
+            crowdAudioBuf = offlineCtx.createBuffer(2, crowdRaw.left.length, sr);
+            crowdAudioBuf.getChannelData(0).set(crowdRaw.left);
+            crowdAudioBuf.getChannelData(1).set(crowdRaw.right);
+          }
+
+          const crowdSrc = offlineCtx.createBufferSource();
+          crowdSrc.buffer = crowdAudioBuf;
+          crowdSrc.loop = true;
+          crowdSrc.connect(offGraph.crowdGain);
+          crowdSrc.start(0);
+          crowdSrc.stop(totalDurationSec);
+
+          const stepSec = 0.125;
+          const hopSamples = Math.max(1, Math.floor(sr * stepSec));
+          let smoothE = 0.22;
+          offGraph.crowdGain.gain.setValueAtTime(0, 0);
+
+          for (let pos = 0; pos < sourceBuf.length; pos += hopSamples) {
+            const end = Math.min(sourceBuf.length, pos + hopSamples);
+            let sq = 0;
+            for (let i = pos; i < end; i++) {
+              const m = 0.5 * (srcL[i] + srcR[i]);
+              sq += m * m;
+            }
+            const frameRms = Math.sqrt(sq / Math.max(1, end - pos));
+            const targetE = computeConcertMusicEnergyNorm(frameRms);
+            smoothE = stepConcertCrowdEnvelope(smoothE, targetE, stepSec);
+            const reactive = computeConcertCrowdReactiveGain(
+              dsp.crowd.level,
+              dsp.venue,
+              frameRms,
+              true,
+              smoothE
+            );
+            const t = (pos + hopSamples * 0.5) / sr;
+            if (t < sourceBuf.duration) {
+              offGraph.crowdGain.gain.linearRampToValueAtTime(reactive.gain, t);
+            }
+          }
+          // 曲末 1.4 秒优雅淡出人群声浪，保留场馆自然余韵
+          offGraph.crowdGain.gain.linearRampToValueAtTime(0, Math.min(totalDurationSec, sourceBuf.duration + 1.4));
+        }
+
+        offGraph.limiter.connect(offlineCtx.destination);
+
+        report(68, 'OfflineAudioContext 高速物理声学渲染中...');
+        await yieldSlice();
+        const renderedBuffer = await offlineCtx.startRendering();
+        report(90, '离线渲染完成，正在封装高保真 WAV 音频流...');
+        await yieldSlice();
+        return renderedBuffer;
+      }
+    }
+
+    // =========================================================================
+    // 6. 交互式场馆声学俯视图 + 60fps 实时频谱画布渲染器
+    // =========================================================================
+
+    class AcousticVisualRenderer {
+      constructor(engine, mapCanvas, specCanvas) {
+        this.engine = engine;
+        this.mapCanvas = mapCanvas;
+        this.specCanvas = specCanvas;
+        this.mapCtx = mapCanvas.getContext('2d');
+        this.specCtx = specCanvas.getContext('2d');
+        this.phase = 0;
+        this.smoothedBars = new Float32Array(72);
+        this.mapGeo = { stageY: 54, minSeatY: 96, maxSeatY: 274 };
+      }
+
+      getThemeColors() {
+        const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+        if (isLight) {
+          return {
+            isLight: true,
+            primary: '#0c9480',
+            primaryRgb: '12, 148, 128',
+            warm: '#d47a13',
+            warmRgb: '212, 122, 19',
+            bypass: '#dc2626',
+            bypassRgb: '220, 38, 38',
+            wallStroke: 'rgba(15, 27, 48, 0.22)',
+            wallFill: 'rgba(15, 27, 48, 0.04)',
+            grid: 'rgba(15, 27, 48, 0.08)',
+            text: '#0f172a',
+            textMuted: '#64748b',
+            stageFill: 'rgba(15, 27, 48, 0.08)',
+          };
+        }
+        return {
+          isLight: false,
+          primary: '#34d8be',
+          primaryRgb: '52, 216, 190',
+          warm: '#f5a648',
+          warmRgb: '245, 166, 72',
+          bypass: '#f46868',
+          bypassRgb: '244, 104, 104',
+          wallStroke: 'rgba(162, 196, 255, 0.22)',
+          wallFill: 'rgba(162, 196, 255, 0.045)',
+          grid: 'rgba(162, 196, 255, 0.09)',
+          text: '#eef4fc',
+          textMuted: '#7f93b0',
+          stageFill: 'rgba(162, 196, 255, 0.08)',
+        };
+      }
+
+      syncCanvasSize(canvas) {
+        const rect = canvas.getBoundingClientRect();
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        const w = Math.max(10, Math.round(rect.width * dpr));
+        const h = Math.max(10, Math.round(rect.height * dpr));
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
+        }
+        return { width: rect.width, height: rect.height, dpr };
+      }
+
+      yToSeatDistance(localY) {
+        const g = this.mapGeo;
+        return clampRange((localY - g.minSeatY) / Math.max(1, g.maxSeatY - g.minSeatY), 0, 1);
+      }
+
+      renderStageMap(dt, energyNorm) {
+        const size = this.syncCanvasSize(this.mapCanvas);
+        const ctx = this.mapCtx;
+        const w = size.width;
+        const h = size.height;
+        const c = this.getThemeColors();
+        const dsp = this.engine.getCurrentDsp();
+        const venue = this.engine.settings.venue;
+        const bypassed = this.engine.isBypassed();
+        const active = dsp.active;
+
+        ctx.save();
+        ctx.scale(size.dpr, size.dpr);
+        ctx.clearRect(0, 0, w, h);
+
+        const cx = w * 0.5;
+        const stageY = 58;
+        const minSeatY = 104;
+        const maxSeatY = h - 38;
+        this.mapGeo = { stageY, minSeatY, maxSeatY };
+
+        const seatY = minSeatY + this.engine.settings.seatDistance * (maxSeatY - minSeatY);
+        const paSpread = venue === 'livehouse' ? Math.min(82, w * 0.16) : venue === 'arena' ? Math.min(110, w * 0.21) : Math.min(132, w * 0.25);
+        const paLeftX = cx - paSpread;
+        const paRightX = cx + paSpread;
+
+        // 1. 绘制场馆几何轮廓与看台层级
+        ctx.save();
+        if (venue === 'livehouse') {
+          const boxW = Math.min(w - 72, 340);
+          const boxH = h - 66;
+          const bx = cx - boxW * 0.5;
+          const by = 40;
+          ctx.fillStyle = c.wallFill;
+          ctx.strokeStyle = c.wallStroke;
+          ctx.lineWidth = 1.5;
+          this.roundRectPath(ctx, bx, by, boxW, boxH, 16);
+          ctx.fill();
+          ctx.stroke();
+
+          // 近场钢架横梁示意
+          ctx.strokeStyle = c.grid;
+          ctx.lineWidth = 1;
+          for (let gy = by + 48; gy < by + boxH - 16; gy += 38) {
+            ctx.beginPath();
+            ctx.moveTo(bx + 12, gy);
+            ctx.lineTo(bx + boxW - 12, gy);
+            ctx.stroke();
+          }
+        } else if (venue === 'arena') {
+          // 1.8万人椭圆穹顶双层看台
+          const rxOuter = Math.min(w * 0.45, 290);
+          const ryOuter = (h - 54) * 0.5;
+          const cy = 28 + ryOuter;
+          ctx.fillStyle = c.wallFill;
+          ctx.strokeStyle = c.wallStroke;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, rxOuter, ryOuter, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.strokeStyle = c.grid;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, rxOuter * 0.78, ryOuter * 0.76, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, rxOuter * 0.54, ryOuter * 0.52, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        } else {
+          // 6万人露天巡演体育场三层碗状阶梯看台
+          const rxOuter = Math.min(w * 0.47, 326);
+          const ryOuter = (h - 46) * 0.5;
+          const cy = 26 + ryOuter;
+          ctx.fillStyle = c.wallFill;
+          ctx.strokeStyle = c.wallStroke;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, rxOuter, ryOuter, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.strokeStyle = c.grid;
+          ctx.lineWidth = 1;
+          for (let ring = 1; ring <= 3; ring++) {
+            const k = 1 - ring * 0.19;
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, rxOuter * k, ryOuter * k, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+
+          // 延音塔标记 (Delay Towers)
+          const dtY = stageY + (maxSeatY - stageY) * 0.46;
+          ctx.fillStyle = `rgba(${c.warmRgb}, 0.55)`;
+          ctx.fillRect(cx - paSpread * 0.85 - 3, dtY - 3, 6, 6);
+          ctx.fillRect(cx + paSpread * 0.85 - 3, dtY - 3, 6, 6);
+        }
+        ctx.restore();
+
+        // 2. 绘制舞台与左右线阵 PA 主扩音箱
+        const stageW = paSpread * 1.68;
+        ctx.fillStyle = c.stageFill;
+        ctx.strokeStyle = active ? `rgba(${c.primaryRgb}, 0.45)` : c.wallStroke;
+        ctx.lineWidth = 1.2;
+        this.roundRectPath(ctx, cx - stageW * 0.5, stageY - 12, stageW, 20, 7);
+        ctx.fill();
+        ctx.stroke();
+
+        // 主唱正中光点
+        ctx.beginPath();
+        ctx.arc(cx, stageY - 2, 4, 0, Math.PI * 2);
+        ctx.fillStyle = active ? c.primary : c.textMuted;
+        ctx.fill();
+
+        ctx.font = '600 10.5px "PingFang SC", "Microsoft YaHei", sans-serif';
+        ctx.fillStyle = c.textMuted;
+        ctx.textAlign = 'center';
+        ctx.fillText('主舞台 · 线阵 PA 阵列', cx, stageY - 17);
+
+        // 左右 PA 阵列盒
+        const drawPaBox = (x) => {
+          ctx.fillStyle = active ? c.primary : c.textMuted;
+          this.roundRectPath(ctx, x - 9, stageY - 7, 18, 12, 3);
+          ctx.fill();
+          // 66Hz 超低音光环
+          if (active && this.engine.isPlaying) {
+            const subPulse = (0.35 + energyNorm * 0.65) * (0.4 + this.engine.settings.bassPunch * 0.6);
+            ctx.beginPath();
+            ctx.arc(x, stageY, 12 + subPulse * 14, 0, Math.PI * 2);
+            ctx.strokeStyle = `rgba(${c.warmRgb}, ${(0.28 * subPulse).toFixed(3)})`;
+            ctx.lineWidth = 1.6;
+            ctx.stroke();
+          }
+        };
+        drawPaBox(paLeftX);
+        drawPaBox(paRightX);
+
+        // 3. 动态直达声波弧与 343m/s 看台交叉回声反射路径
+        const waveSpeed = this.engine.isPlaying ? 1.55 : 0.45;
+        this.phase = (this.phase + dt * waveSpeed) % 1;
+
+        if (active) {
+          const waveCount = 4;
+          for (let k = 0; k < waveCount; k++) {
+            const u = (this.phase + k / waveCount) % 1;
+            const radius = 16 + u * (maxSeatY - stageY + 26);
+            const alpha = (1 - u) * (0.28 + energyNorm * 0.25) * (0.45 + this.engine.settings.presence * 0.55);
+            ctx.beginPath();
+            ctx.arc(paLeftX, stageY + 4, radius, 0.14 * Math.PI, 0.62 * Math.PI);
+            ctx.strokeStyle = `rgba(${c.primaryRgb}, ${alpha.toFixed(3)})`;
+            ctx.lineWidth = 1.4;
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(paRightX, stageY + 4, radius, 0.38 * Math.PI, 0.86 * Math.PI);
+            ctx.strokeStyle = `rgba(${c.primaryRgb}, ${alpha.toFixed(3)})`;
+            ctx.lineWidth = 1.4;
+            ctx.stroke();
+          }
+
+          // 直达声路径（舞台左右线阵 -> 听众双耳）
+          ctx.save();
+          ctx.setLineDash([4, 4]);
+          ctx.lineWidth = 1.3;
+          ctx.strokeStyle = `rgba(${c.primaryRgb}, 0.55)`;
+          ctx.beginPath();
+          ctx.moveTo(paLeftX, stageY + 5);
+          ctx.lineTo(cx, seatY);
+          ctx.moveTo(paRightX, stageY + 5);
+          ctx.lineTo(cx, seatY);
+          ctx.stroke();
+          ctx.restore();
+
+          // 343m/s 看台交叉回声反射折线（左 PA -> 右/后看台壁 -> 右耳；右 PA -> 左/后看台壁 -> 左耳）
+          if (this.engine.settings.presence > 0.02) {
+            const bounceSpan = venue === 'livehouse' ? Math.min(w * 0.28, 155) : venue === 'arena' ? Math.min(w * 0.38, 240) : Math.min(w * 0.42, 276);
+            const bounceY = Math.min(h - 24, seatY + 34 + (1 - this.engine.settings.seatDistance) * 28);
+            const bounceLeftX = cx - bounceSpan;
+            const bounceRightX = cx + bounceSpan;
+            const slapAlpha = 0.24 + this.engine.settings.presence * 0.46;
+
+            ctx.save();
+            ctx.strokeStyle = `rgba(${c.warmRgb}, ${slapAlpha.toFixed(3)})`;
+            ctx.lineWidth = 1.35;
+            ctx.setLineDash([5, 5]);
+            ctx.lineDashOffset = -this.phase * 40;
+
+            ctx.beginPath();
+            ctx.moveTo(paLeftX, stageY + 5);
+            ctx.lineTo(bounceRightX, bounceY);
+            ctx.lineTo(cx + 6, seatY);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.moveTo(paRightX, stageY + 5);
+            ctx.lineTo(bounceLeftX, bounceY);
+            ctx.lineTo(cx - 6, seatY);
+            ctx.stroke();
+            ctx.restore();
+
+            // 看台反射点高亮
+            ctx.fillStyle = `rgba(${c.warmRgb}, ${Math.min(0.9, slapAlpha + 0.2).toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(bounceLeftX, bounceY, 3.2, 0, Math.PI * 2);
+            ctx.arc(bounceRightX, bounceY, 3.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // 4. 席位纵向导轨线
+        ctx.strokeStyle = c.grid;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(cx, minSeatY - 8);
+        ctx.lineTo(cx, maxSeatY + 8);
+        ctx.stroke();
+
+        // 5. 听众席位可拖拽光点
+        const listenerColor = bypassed ? c.bypass : active ? c.primary : c.textMuted;
+        const listenerRgb = bypassed ? c.bypassRgb : active ? c.primaryRgb : '148, 163, 184';
+
+        // 脉冲光圈
+        const haloR = 16 + (this.engine.isPlaying ? energyNorm * 11 : 4 * Math.sin(performance.now() * 0.003));
+        ctx.beginPath();
+        ctx.arc(cx, seatY, Math.max(12, haloR), 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(${listenerRgb}, 0.16)`;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(cx, seatY, 9.5, 0, Math.PI * 2);
+        ctx.fillStyle = listenerColor;
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = c.isLight ? '#ffffff' : '#09101a';
+        ctx.stroke();
+
+        // 听众光点旁悬浮标签
+        const distM = dsp.perspective.stageDistanceMeters;
+        const badgeText = bypassed
+          ? '原声直通 BYPASS'
+          : `${dsp.perspective.seatLabel} · ${distM} m`;
+        ctx.font = '600 11.5px "PingFang SC", "Microsoft YaHei", sans-serif';
+        const textW = ctx.measureText(badgeText).width;
+        const pillW = textW + 18;
+        const pillH = 22;
+        let pillX = cx + 16;
+        if (pillX + pillW > w - 10) {
+          pillX = Math.max(10, cx - 16 - pillW);
+        }
+        const pillY = seatY - pillH * 0.5;
+
+        ctx.fillStyle = c.isLight ? 'rgba(255,255,255,0.92)' : 'rgba(11, 16, 26, 0.88)';
+        ctx.strokeStyle = `rgba(${listenerRgb}, 0.52)`;
+        ctx.lineWidth = 1;
+        this.roundRectPath(ctx, pillX, pillY, pillW, pillH, 11);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = c.text;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(badgeText, pillX + 9, seatY + 0.5);
+
+        ctx.restore();
+      }
+
+      renderSpectrum(energyNorm) {
+        const size = this.syncCanvasSize(this.specCanvas);
+        const ctx = this.specCtx;
+        const w = size.width;
+        const h = size.height;
+        const c = this.getThemeColors();
+        const dsp = this.engine.getCurrentDsp();
+        const sr = this.engine.ctx ? this.engine.ctx.sampleRate : 48000;
+
+        ctx.save();
+        ctx.scale(size.dpr, size.dpr);
+        ctx.clearRect(0, 0, w, h);
+
+        const padL = 12;
+        const padR = 12;
+        const padT = 18;
+        const padB = 22;
+        const plotW = Math.max(20, w - padL - padR);
+        const plotH = Math.max(20, h - padT - padB);
+        const minLog = Math.log10(28);
+        const maxLog = Math.log10(16000);
+        const freqToX = (hz) => padL + ((Math.log10(clampRange(hz, 28, 16000)) - minLog) / (maxLog - minLog)) * plotW;
+
+        // 参考水平线
+        ctx.strokeStyle = c.grid;
+        ctx.lineWidth = 1;
+        const midY = padT + plotH * 0.52;
+        ctx.beginPath();
+        ctx.moveTo(padL, midY);
+        ctx.lineTo(w - padR, midY);
+        ctx.stroke();
+
+        // 四个关键物理频点垂直标尺
+        const anchors = [
+          { hz: 66, label: '66Hz 音墙', color: c.warm },
+          { hz: 265, label: '265Hz 去闷', color: c.textMuted },
+          { hz: 3150, label: '3.15k 号角', color: c.primary },
+          { hz: 9000, label: '9k 空气', color: c.textMuted },
+        ];
+        ctx.font = '500 10px "JetBrains Mono", Consolas, monospace';
+        ctx.textAlign = 'center';
+        for (let a = 0; a < anchors.length; a++) {
+          const x = freqToX(anchors[a].hz);
+          ctx.strokeStyle = c.grid;
+          ctx.beginPath();
+          ctx.moveTo(x, padT);
+          ctx.lineTo(x, h - padB);
+          ctx.stroke();
+          ctx.fillStyle = anchors[a].color;
+          ctx.fillText(anchors[a].label, x, h - 7);
+        }
+
+        // 读取实时 FFT 并按对数频段平滑映射至 72 根频谱柱
+        const analyser = this.engine.spectrumAnalyser;
+        const freqData = this.engine.freqData;
+        const hasAudio = Boolean(analyser && freqData && this.engine.isPlaying);
+        if (hasAudio) {
+          analyser.getByteFrequencyData(freqData);
+        }
+
+        const bars = this.smoothedBars.length;
+        const barW = plotW / bars;
+        const nyquist = sr * 0.5;
+        const binCount = freqData ? freqData.length : 512;
+
+        for (let i = 0; i < bars; i++) {
+          let target = 0;
+          if (hasAudio) {
+            const f0 = Math.pow(10, minLog + (i / bars) * (maxLog - minLog));
+            const f1 = Math.pow(10, minLog + ((i + 1) / bars) * (maxLog - minLog));
+            const b0 = Math.max(1, Math.floor((f0 / nyquist) * binCount));
+            const b1 = Math.min(binCount - 1, Math.max(b0, Math.ceil((f1 / nyquist) * binCount)));
+            let sum = 0;
+            for (let b = b0; b <= b1; b++) sum += freqData[b];
+            target = (sum / (b1 - b0 + 1)) / 255;
+          } else {
+            // 待机柔和呼吸微动，保持控制台生命感
+            const t = performance.now() * 0.0014;
+            target = 0.04 + 0.025 * Math.sin(t + i * 0.22) * Math.sin(t * 0.6 + i * 0.07);
+          }
+          const prev = this.smoothedBars[i];
+          const next = target > prev ? prev + (target - prev) * 0.42 : prev + (target - prev) * 0.16;
+          this.smoothedBars[i] = next;
+
+          const x = padL + i * barW;
+          const bh = Math.max(2, next * plotH * 0.92);
+          const y = padT + plotH - bh;
+          const isLowZone = i < 16;
+          const grad = ctx.createLinearGradient(0, y, 0, padT + plotH);
+          if (this.engine.isBypassed()) {
+            grad.addColorStop(0, `rgba(${c.bypassRgb}, 0.72)`);
+            grad.addColorStop(1, `rgba(${c.bypassRgb}, 0.12)`);
+          } else if (isLowZone && dsp.active) {
+            grad.addColorStop(0, `rgba(${c.warmRgb}, 0.88)`);
+            grad.addColorStop(1, `rgba(${c.warmRgb}, 0.14)`);
+          } else {
+            grad.addColorStop(0, `rgba(${c.primaryRgb}, 0.85)`);
+            grad.addColorStop(1, `rgba(${c.primaryRgb}, 0.12)`);
+          }
+          ctx.fillStyle = grad;
+          ctx.fillRect(x + 1, y, Math.max(1.5, barW - 2.2), bh);
+        }
+
+        // 叠加 Stage-1 PA 物理频响解析曲线（实时响应低音音墙与席位距离）
+        const paStack = buildPaBiquadStack(dsp, sr);
+        ctx.beginPath();
+        const curveSteps = 96;
+        for (let s = 0; s <= curveSteps; s++) {
+          const u = s / curveSteps;
+          const hz = Math.pow(10, minLog + u * (maxLog - minLog));
+          let db = 0;
+          if (paStack) {
+            for (let f = 0; f < paStack.length; f++) {
+              db += evalBiquadMagDb(paStack[f], hz, sr);
+            }
+          }
+          db = clampRange(db, -10, 10);
+          const x = padL + u * plotW;
+          const y = midY - (db / 10) * (plotH * 0.42);
+          if (s === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = this.engine.isBypassed()
+          ? `rgba(${c.bypassRgb}, 0.72)`
+          : dsp.active
+            ? c.primary
+            : c.textMuted;
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+
+        // 左上角图例
+        ctx.font = '600 10.5px "PingFang SC", "Microsoft YaHei", sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillStyle = c.textMuted;
+        ctx.fillText(
+          this.engine.isBypassed()
+            ? '实时频谱 · 原声直通 (0 dB 平直响应)'
+            : dsp.active
+              ? '实时频谱 + 线阵 PA 物理频响曲线'
+              : '实时频谱 · 演唱会模式已关闭',
+          padL,
+          12
+        );
+
+        ctx.restore();
+      }
+
+      roundRectPath(ctx, x, y, w, h, r) {
+        const radius = Math.min(r, w * 0.5, h * 0.5);
+        ctx.beginPath();
+        ctx.moveTo(x + radius, y);
+        ctx.arcTo(x + w, y, x + w, y + h, radius);
+        ctx.arcTo(x + w, y + h, x, y + h, radius);
+        ctx.arcTo(x, y + h, x, y, radius);
+        ctx.arcTo(x, y, x + w, y, radius);
+        ctx.closePath();
+      }
+    }
+
+    // =========================================================================
+    // 7. 界面状态绑定、快捷键、拖拽席位与离线导出交互控制器
+    // =========================================================================
+
+    (function initWorkbench() {
+      const engine = new ConcertWorkbenchEngine();
+
+      const els = {
+        masterToggle: document.getElementById('masterConcertToggle'),
+        engineStatusText: document.getElementById('engineStatusText'),
+        abGroup: document.getElementById('abGroup'),
+        abHoldBtn: document.getElementById('abHoldBtn'),
+        abBtnText: document.getElementById('abBtnText'),
+        abLockBtn: document.getElementById('abLockBtn'),
+        abLockText: document.getElementById('abLockText'),
+        themeToggleBtn: document.getElementById('themeToggleBtn'),
+        themeIconSun: document.getElementById('themeIconSun'),
+        themeIconMoon: document.getElementById('themeIconMoon'),
+
+        fileInput: document.getElementById('audioFileInput'),
+        fileDropzone: document.getElementById('fileDropzone'),
+        globalDropOverlay: document.getElementById('globalDropOverlay'),
+        playDemoLoopBtn: document.getElementById('playDemoLoopBtn'),
+        demoLoopBtnTitle: document.getElementById('demoLoopBtnTitle'),
+
+        playPauseBtn: document.getElementById('playPauseBtn'),
+        playIcon: document.getElementById('playIcon'),
+        pauseIcon: document.getElementById('pauseIcon'),
+        trackName: document.getElementById('trackName'),
+        sourceTag: document.getElementById('sourceTag'),
+        trackSpecs: document.getElementById('trackSpecs'),
+        limiterReadout: document.getElementById('limiterReadout'),
+        loopToggleBtn: document.getElementById('loopToggleBtn'),
+        volumeSlider: document.getElementById('volumeSlider'),
+        seekBar: document.getElementById('seekBar'),
+        seekFill: document.getElementById('seekFill'),
+        seekThumb: document.getElementById('seekThumb'),
+        currentTimeLabel: document.getElementById('currentTimeLabel'),
+        durationTimeLabel: document.getElementById('durationTimeLabel'),
+
+        stageMapWrap: document.getElementById('stageMapWrap'),
+        stageMapCanvas: document.getElementById('stageMapCanvas'),
+        spectrumCanvas: document.getElementById('spectrumCanvas'),
+        stageHudVenue: document.getElementById('stageHudVenue'),
+        telDistance: document.getElementById('telDistance'),
+        telPreDelay: document.getElementById('telPreDelay'),
+        telSlapback: document.getElementById('telSlapback'),
+        telAirCut: document.getElementById('telAirCut'),
+        crowdSurgeFill: document.getElementById('crowdSurgeFill'),
+        crowdSurgeReadout: document.getElementById('crowdSurgeReadout'),
+
+        venueCards: Array.from(document.querySelectorAll('.venue-card')),
+        resetDefaultsBtn: document.getElementById('resetDefaultsBtn'),
+        sliderPresence: document.getElementById('sliderPresence'),
+        sliderBassPunch: document.getElementById('sliderBassPunch'),
+        sliderSeatDistance: document.getElementById('sliderSeatDistance'),
+        sliderCrowdLevel: document.getElementById('sliderCrowdLevel'),
+        valPresence: document.getElementById('valPresence'),
+        valBassPunch: document.getElementById('valBassPunch'),
+        valSeatDistance: document.getElementById('valSeatDistance'),
+        valCrowdLevel: document.getElementById('valCrowdLevel'),
+
+        dspMudCut: document.getElementById('dspMudCut'),
+        dspHornGain: document.getElementById('dspHornGain'),
+        dspHeadroom: document.getElementById('dspHeadroom'),
+        dspStageWidth: document.getElementById('dspStageWidth'),
+        dspFrontArrival: document.getElementById('dspFrontArrival'),
+        dspSendMatrix: document.getElementById('dspSendMatrix'),
+
+        bitOpts: Array.from(document.querySelectorAll('.bit-opt')),
+        exportWavBtn: document.getElementById('exportWavBtn'),
+        exportBtnText: document.getElementById('exportBtnText'),
+        exportProgressBox: document.getElementById('exportProgressBox'),
+        exportProgressLabel: document.getElementById('exportProgressLabel'),
+        exportProgressPct: document.getElementById('exportProgressPct'),
+        exportProgressFill: document.getElementById('exportProgressFill'),
+        exportNote: document.getElementById('exportNote'),
+        toastEl: document.getElementById('toastEl'),
+      };
+
+      const visuals = new AcousticVisualRenderer(engine, els.stageMapCanvas, els.spectrumCanvas);
+      let exportBitDepth = 24;
+      let isExporting = false;
+      let toastTimer = null;
+
+      function showToast(msg, isWarn) {
+        els.toastEl.textContent = msg;
+        els.toastEl.classList.toggle('toast--warn', Boolean(isWarn));
+        els.toastEl.classList.add('is-show');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          els.toastEl.classList.remove('is-show');
+        }, 2600);
+      }
+
+      function formatTime(sec) {
+        if (!Number.isFinite(sec) || sec < 0) return '00:00';
+        const s = Math.floor(sec);
+        const m = Math.floor(s / 60);
+        const r = s % 60;
+        return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+      }
+
+      function updateSliderVisual(slider) {
+        const min = Number(slider.min) || 0;
+        const max = Number(slider.max) || 100;
+        const val = Number(slider.value) || 0;
+        const pct = ((val - min) / Math.max(1, max - min)) * 100;
+        slider.style.setProperty('--pct', `${pct.toFixed(1)}%`);
+      }
+
+      function syncAllUi() {
+        const s = engine.settings;
+        const bypassed = engine.isBypassed();
+        const dsp = engine.getCurrentDsp();
+        const refDsp = computeConcertDspParams({ ...s, enabled: true }, false);
+        const venueMeta = CONCERT_VENUE_META[s.venue];
+
+        document.body.setAttribute('data-concert-active', String(dsp.active));
+        document.body.setAttribute('data-bypass', String(bypassed));
+
+        // 顶栏状态
+        els.masterToggle.setAttribute('aria-pressed', String(s.enabled));
+        els.abGroup.setAttribute('data-bypass', String(bypassed));
+        els.abLockBtn.setAttribute('aria-pressed', String(engine.lockBypass));
+        els.abLockText.textContent = engine.lockBypass ? '已锁定' : '锁定';
+        els.abBtnText.textContent = bypassed ? '原声直通中' : '按住听原声';
+
+        if (bypassed) {
+          els.engineStatusText.textContent = '原声盲听对比 · 零相位直通';
+        } else if (!s.enabled) {
+          els.engineStatusText.textContent = '演唱会模式已关闭 · 原声直通';
+        } else {
+          els.engineStatusText.textContent = `${venueMeta.name} · 5 级引擎运行中`;
+        }
+
+        // 三大场馆卡片选中态
+        for (let i = 0; i < els.venueCards.length; i++) {
+          const card = els.venueCards[i];
+          card.setAttribute('aria-checked', String(card.dataset.venue === s.venue));
+        }
+
+        // 推子与数值读数
+        els.sliderPresence.value = String(Math.round(s.presence * 100));
+        els.sliderBassPunch.value = String(Math.round(s.bassPunch * 100));
+        els.sliderSeatDistance.value = String(Math.round(s.seatDistance * 100));
+        els.sliderCrowdLevel.value = String(Math.round(s.crowdLevel * 100));
+        updateSliderVisual(els.sliderPresence);
+        updateSliderVisual(els.sliderBassPunch);
+        updateSliderVisual(els.sliderSeatDistance);
+        updateSliderVisual(els.sliderCrowdLevel);
+        updateSliderVisual(els.volumeSlider);
+
+        els.valPresence.textContent = `${Math.round(s.presence * 100)}%`;
+        els.valBassPunch.textContent = `${Math.round(s.bassPunch * 100)}% (+${refDsp.pa.subWallDb.toFixed(1)} dB)`;
+        els.valSeatDistance.textContent = `${refDsp.perspective.seatLabel} · ${refDsp.perspective.stageDistanceMeters} m`;
+        els.valCrowdLevel.textContent = s.crowdLevel <= 0.005 ? '关闭' : `${Math.round(s.crowdLevel * 100)}%`;
+
+        // 场馆俯视图 HUD 与四项实时物理遥测
+        els.stageHudVenue.textContent = bypassed
+          ? '原声盲听 A/B · 100% 纯导线零相位直通'
+          : `${venueMeta.name} · ${refDsp.perspective.seatLabel}`;
+        els.telDistance.textContent = `${refDsp.perspective.stageDistanceMeters} m`;
+        els.telPreDelay.textContent = `${(refDsp.reverb.totalPreDelaySec * 1000).toFixed(1)} ms`;
+        els.telSlapback.textContent = `${Math.round(refDsp.slapback.delayLeftSec * 1000)} / ${Math.round(refDsp.slapback.delayRightSec * 1000)} ms`;
+        els.telAirCut.textContent = refDsp.pa.airAbsorptionDb === 0 ? '0.00 dB' : `${refDsp.pa.airAbsorptionDb.toFixed(2)} dB`;
+
+        // 右栏 5 级物理参数快照
+        els.dspMudCut.textContent = dsp.active ? `${dsp.pa.mudCutDb.toFixed(2)} dB` : '0.00 dB';
+        els.dspHornGain.textContent = dsp.active ? `+${dsp.pa.hornPresenceDb.toFixed(2)} dB` : '0.00 dB';
+        els.dspHeadroom.textContent = dsp.active ? `${dsp.pa.headroomDb.toFixed(2)} dB` : '0.00 dB';
+        els.dspStageWidth.textContent = dsp.active ? `${Math.round(dsp.stage.sideWidth * 100)}%` : '100%';
+        els.dspFrontArrival.textContent = dsp.active ? '13.5 / 13.82 ms' : '直通关闭';
+        els.dspSendMatrix.textContent = dsp.active ? '0.56M + 1.22S' : '直通关闭';
+
+        // 音源与播放态
+        els.playIcon.style.display = engine.isPlaying ? 'none' : 'block';
+        els.pauseIcon.style.display = engine.isPlaying ? 'block' : 'none';
+        els.trackName.textContent = engine.trackTitle;
+        els.sourceTag.textContent = engine.sourceMode === 'demo' ? '内置合成干声' : '本地音频';
+        els.sourceTag.classList.toggle('source-tag--demo', engine.sourceMode === 'demo');
+        els.playDemoLoopBtn.classList.toggle('is-active', engine.sourceMode === 'demo');
+        els.demoLoopBtnTitle.textContent =
+          engine.sourceMode === 'demo' && engine.isPlaying
+            ? '❚❚ 正在播放内置试音 Loop'
+            : '▶ 播放内置现场试音 Loop';
+
+        const dur = engine.getDurationSec();
+        const srText = engine.currentBuffer
+          ? `${(engine.currentBuffer.sampleRate / 1000).toFixed(1)} kHz · ${engine.currentBuffer.numberOfChannels > 1 ? '立体声' : '单声道'}`
+          : '48.0 kHz · 立体声';
+        els.durationTimeLabel.textContent = formatTime(dur);
+        const spans = els.trackSpecs.querySelectorAll('span');
+        if (spans[0]) spans[0].textContent = srText;
+        if (spans[1]) spans[1].textContent = formatTime(dur);
+
+        els.loopToggleBtn.setAttribute('aria-pressed', String(engine.loopEnabled));
+
+        // 导出按钮文案同步
+        if (!isExporting) {
+          els.exportBtnText.textContent = `导出演唱会版 WAV (${exportBitDepth}-bit)`;
+        }
+      }
+
+      engine.onStateChange = syncAllUi;
+
+      // 主题切换
+      els.themeToggleBtn.addEventListener('click', () => {
+        const html = document.documentElement;
+        const next = html.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+        html.setAttribute('data-theme', next);
+        els.themeIconSun.style.display = next === 'dark' ? 'block' : 'none';
+        els.themeIconMoon.style.display = next === 'light' ? 'block' : 'none';
+      });
+
+      // 演唱会总开关
+      els.masterToggle.addEventListener('click', () => {
+        const nextEnabled = !engine.settings.enabled;
+        engine.updateSettings({ enabled: nextEnabled });
+        if (nextEnabled && engine.lockBypass) {
+          engine.setLockBypass(false);
+        }
+        syncAllUi();
+      });
+
+      // A/B 盲听：按住瞬时原声 + 锁定按钮
+      const startHoldBypass = () => {
+        engine.setHoldBypass(true);
+        syncAllUi();
+      };
+      const endHoldBypass = () => {
+        if (!engine.holdBypass) return;
+        engine.setHoldBypass(false);
+        syncAllUi();
+      };
+      els.abHoldBtn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        if (els.abHoldBtn.setPointerCapture) {
+          try { els.abHoldBtn.setPointerCapture(e.pointerId); } catch (err) {}
+        }
+        startHoldBypass();
+      });
+      els.abHoldBtn.addEventListener('pointerup', endHoldBypass);
+      els.abHoldBtn.addEventListener('pointercancel', endHoldBypass);
+      els.abHoldBtn.addEventListener('lostpointercapture', endHoldBypass);
+
+      els.abLockBtn.addEventListener('click', () => {
+        engine.setLockBypass(!engine.lockBypass);
+        syncAllUi();
+        showToast(engine.lockBypass ? '已锁定原声直通对比（再次点击或按锁定键解除）' : '已切回 5 级演唱会现场声场');
+      });
+
+      // 键盘快捷键：B 键按住瞬时原声盲听、Space 播放暂停、1/2/3 切换三大场馆
+      window.addEventListener('keydown', (e) => {
+        const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+        if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+        if (e.code === 'KeyB' && !e.repeat) {
+          e.preventDefault();
+          startHoldBypass();
+        } else if (e.code === 'Space' && !e.repeat) {
+          e.preventDefault();
+          engine.togglePlay().catch((err) => showToast(`播放启动失败：${err.message}`, true));
+        } else if (!e.repeat && (e.key === '1' || e.key === '2' || e.key === '3')) {
+          const map = { '1': 'livehouse', '2': 'arena', '3': 'stadium' };
+          const v = map[e.key];
+          engine.updateSettings({ venue: v, enabled: true });
+          syncAllUi();
+          showToast(`已切换至：${CONCERT_VENUE_META[v].name}`);
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        if (e.code === 'KeyB') {
+          endHoldBypass();
+        }
+      });
+
+      window.addEventListener('blur', endHoldBypass);
+
+      // 播放/暂停与内置试音 Loop 按钮
+      els.playPauseBtn.addEventListener('click', () => {
+        engine.togglePlay().catch((err) => showToast(`音频播放异常：${err.message}`, true));
+      });
+
+      els.playDemoLoopBtn.addEventListener('click', async () => {
+        try {
+          if (engine.sourceMode === 'demo' && engine.isPlaying) {
+            engine.pause();
+          } else {
+            await engine.switchToDemoLoop(true);
+            showToast('已开始播放内置现场试音 Loop · 按住 B 键立听 A/B 原声对比');
+          }
+          syncAllUi();
+        } catch (err) {
+          showToast(`启动试音 Loop 失败：${err.message}`, true);
+        }
+      });
+
+      els.loopToggleBtn.addEventListener('click', () => {
+        engine.setLoopEnabled(!engine.loopEnabled);
+        syncAllUi();
+      });
+
+      els.volumeSlider.addEventListener('input', () => {
+        const v = Number(els.volumeSlider.value) / 100;
+        engine.setVolume(v);
+        updateSliderVisual(els.volumeSlider);
+      });
+
+      // 可拖拽进度条（拖拽中平滑预览，松手精准无咔哒声跳转 + 支持键盘左右方向键）
+      let seeking = false;
+      let pendingSeekSec = 0;
+      const previewSeekFromClientX = (clientX) => {
+        const rect = els.seekBar.getBoundingClientRect();
+        const ratio = clampRange((clientX - rect.left) / Math.max(1, rect.width), 0, 1);
+        pendingSeekSec = ratio * engine.getDurationSec();
+        els.seekFill.style.width = `${(ratio * 100).toFixed(2)}%`;
+        els.seekThumb.style.left = `${(ratio * 100).toFixed(2)}%`;
+        els.seekBar.setAttribute('aria-valuenow', String(Math.round(ratio * 100)));
+        els.currentTimeLabel.textContent = formatTime(pendingSeekSec);
+      };
+
+      els.seekBar.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        seeking = true;
+        if (els.seekBar.setPointerCapture) {
+          try { els.seekBar.setPointerCapture(e.pointerId); } catch (err) {}
+        }
+        previewSeekFromClientX(e.clientX);
+      });
+      els.seekBar.addEventListener('pointermove', (e) => {
+        if (!seeking) return;
+        previewSeekFromClientX(e.clientX);
+      });
+      const finishSeek = () => {
+        if (!seeking) return;
+        seeking = false;
+        engine.seekTo(pendingSeekSec);
+      };
+      els.seekBar.addEventListener('pointerup', finishSeek);
+      els.seekBar.addEventListener('pointercancel', finishSeek);
+      els.seekBar.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+          e.preventDefault();
+          const delta = e.key === 'ArrowRight' ? 2 : -2;
+          engine.seekTo(engine.getCurrentTimeSec() + delta);
+        }
+      });
+
+      // 本地音频导入与拖拽
+      async function handleIncomingAudioFile(file) {
+        if (!file) return;
+        showToast(`正在本机离线解码：${file.name}...`);
+        try {
+          const buf = await engine.loadLocalFile(file);
+          syncAllUi();
+          showToast(`已载入「${file.name}」(${(buf.sampleRate / 1000).toFixed(1)} kHz · ${formatTime(buf.duration)})`);
+        } catch (err) {
+          showToast('解码失败：请确认该文件为浏览器支持的 MP3 / FLAC / WAV / M4A / OGG 音频', true);
+        }
+      }
+
+      els.fileInput.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (file) handleIncomingAudioFile(file);
+        e.target.value = '';
+      });
+
+      let dragDepth = 0;
+      window.addEventListener('dragenter', (e) => {
+        e.preventDefault();
+        dragDepth += 1;
+        els.globalDropOverlay.classList.add('is-active');
+        els.fileDropzone.classList.add('is-dragover');
+      });
+      window.addEventListener('dragover', (e) => {
+        e.preventDefault();
+      });
+      window.addEventListener('dragleave', (e) => {
+        e.preventDefault();
+        dragDepth = Math.max(0, dragDepth - 1);
+        if (dragDepth === 0) {
+          els.globalDropOverlay.classList.remove('is-active');
+          els.fileDropzone.classList.remove('is-dragover');
+        }
+      });
+      window.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dragDepth = 0;
+        els.globalDropOverlay.classList.remove('is-active');
+        els.fileDropzone.classList.remove('is-dragover');
+        const files = e.dataTransfer && e.dataTransfer.files;
+        if (files && files.length > 0) {
+          handleIncomingAudioFile(files[0]);
+        }
+      });
+
+      // 三大场馆切换卡片
+      for (let i = 0; i < els.venueCards.length; i++) {
+        els.venueCards[i].addEventListener('click', () => {
+          const venue = els.venueCards[i].dataset.venue;
+          if (!venue) return;
+          if (engine.lockBypass) engine.setLockBypass(false);
+          engine.updateSettings({ venue, enabled: true });
+          syncAllUi();
+        });
+      }
+
+      // 四大精密推子绑定
+      els.sliderPresence.addEventListener('input', () => {
+        engine.updateSettings({ presence: Number(els.sliderPresence.value) / 100 });
+        syncAllUi();
+      });
+      els.sliderBassPunch.addEventListener('input', () => {
+        engine.updateSettings({ bassPunch: Number(els.sliderBassPunch.value) / 100 });
+        syncAllUi();
+      });
+      els.sliderSeatDistance.addEventListener('input', () => {
+        engine.updateSettings({ seatDistance: Number(els.sliderSeatDistance.value) / 100 });
+        syncAllUi();
+      });
+      els.sliderCrowdLevel.addEventListener('input', () => {
+        engine.updateSettings({ crowdLevel: Number(els.sliderCrowdLevel.value) / 100 });
+        syncAllUi();
+      });
+
+      // 恢复推荐参数
+      els.resetDefaultsBtn.addEventListener('click', () => {
+        engine.updateSettings({ ...CONCERT_MODE_DEFAULTS });
+        engine.setLockBypass(false);
+        syncAllUi();
+        showToast('已恢复推荐现场参数（万人体育馆 · 内场黄金位）');
+      });
+
+      // 交互式场馆声学俯视图：上下拖拽听众光点实时调节听众席位
+      let draggingSeat = false;
+      const updateSeatFromPointer = (clientY) => {
+        const rect = els.stageMapWrap.getBoundingClientRect();
+        const localY = clientY - rect.top;
+        const dist = visuals.yToSeatDistance(localY);
+        engine.updateSettings({ seatDistance: dist });
+        syncAllUi();
+      };
+
+      els.stageMapWrap.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        draggingSeat = true;
+        if (els.stageMapWrap.setPointerCapture) {
+          try { els.stageMapWrap.setPointerCapture(e.pointerId); } catch (err) {}
+        }
+        updateSeatFromPointer(e.clientY);
+      });
+      els.stageMapWrap.addEventListener('pointermove', (e) => {
+        if (!draggingSeat) return;
+        updateSeatFromPointer(e.clientY);
+      });
+      const finishSeatDrag = () => { draggingSeat = false; };
+      els.stageMapWrap.addEventListener('pointerup', finishSeatDrag);
+      els.stageMapWrap.addEventListener('pointercancel', finishSeatDrag);
+
+      // 导出位深选择 (24-bit / 16-bit)
+      for (let i = 0; i < els.bitOpts.length; i++) {
+        els.bitOpts[i].addEventListener('click', () => {
+          exportBitDepth = Number(els.bitOpts[i].dataset.bits) === 16 ? 16 : 24;
+          for (let j = 0; j < els.bitOpts.length; j++) {
+            els.bitOpts[j].setAttribute('aria-pressed', String(els.bitOpts[j] === els.bitOpts[i]));
+          }
+          syncAllUi();
+        });
+      }
+
+      // 离线渲染导出 24-bit / 16-bit 演唱会版 WAV
+      els.exportWavBtn.addEventListener('click', async () => {
+        if (isExporting) return;
+        isExporting = true;
+        els.exportWavBtn.disabled = true;
+        els.exportBtnText.textContent = '离线渲染中...';
+        els.exportProgressBox.classList.add('is-visible');
+
+        const setProgress = (pct, label) => {
+          els.exportProgressPct.textContent = `${Math.round(pct)}%`;
+          els.exportProgressFill.style.width = `${clampRange(pct, 0, 100)}%`;
+          els.exportProgressLabel.textContent = label;
+        };
+
+        try {
+          setProgress(5, '正在初始化离线声学渲染管线...');
+          const rendered = await engine.renderOfflineConcert(setProgress);
+          const wavBlob = encodeAudioBufferToWavBlob(rendered, exportBitDepth);
+          setProgress(100, '封装完成，正在触发浏览器本地下载...');
+
+          const venueName = CONCERT_VENUE_META[engine.settings.venue].shortName;
+          const safeBase = engine.trackFileBase.replace(/[\\/:*?"<>|]/g, '_');
+          const filename = `${safeBase}_[${venueName}现场版_${exportBitDepth}bit].wav`;
+          const url = URL.createObjectURL(wavBlob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(() => URL.revokeObjectURL(url), 10000);
+
+          const mb = (wavBlob.size / (1024 * 1024)).toFixed(1);
+          showToast(`导出成功：${filename} (${mb} MB)`);
+        } catch (err) {
+          showToast(`离线导出失败：${err && err.message ? err.message : '未知错误'}`, true);
+        } finally {
+          isExporting = false;
+          els.exportWavBtn.disabled = false;
+          syncAllUi();
+          setTimeout(() => {
+            if (!isExporting) els.exportProgressBox.classList.remove('is-visible');
+          }, 1800);
+        }
+      });
+
+      // 60fps 实时动画与播放进度 / 万人声浪沸腾条刷新主循环
+      let lastRafTime = performance.now();
+      function frameLoop(now) {
+        const dt = clampRange((now - lastRafTime) / 1000, 0.004, 0.06);
+        lastRafTime = now;
+
+        // 播放进度同步
+        if (!seeking) {
+          const cur = engine.getCurrentTimeSec();
+          const dur = Math.max(0.001, engine.getDurationSec());
+          const pct = clampRange((cur / dur) * 100, 0, 100);
+          els.seekFill.style.width = `${pct.toFixed(2)}%`;
+          els.seekThumb.style.left = `${pct.toFixed(2)}%`;
+          els.seekBar.setAttribute('aria-valuenow', String(Math.round(pct)));
+          els.currentTimeLabel.textContent = formatTime(cur);
+        }
+
+        // 副歌万人声浪动态沸腾包络步进
+        const crowdSnap = engine.tickCrowdEnvelope();
+        const crowdOn = engine.isCrowdAudible();
+        const surgePct = engine.isPlaying
+          ? clampRange(crowdSnap.energyNorm * 100, 0, 100)
+          : 0;
+        els.crowdSurgeFill.style.width = `${surgePct.toFixed(1)}%`;
+
+        if (engine.settings.crowdLevel <= 0.005) {
+          els.crowdSurgeReadout.textContent = '声浪已关闭';
+        } else if (!engine.isPlaying) {
+          els.crowdSurgeReadout.textContent = '待机就绪';
+        } else if (!crowdOn) {
+          els.crowdSurgeReadout.textContent = '直通静音';
+        } else {
+          const stateText = crowdSnap.surgeMultiplier >= 1.24 ? '副歌沸腾' : crowdSnap.surgeMultiplier >= 1.02 ? '渐入高潮' : '柔和底色';
+          els.crowdSurgeReadout.textContent = `${crowdSnap.surgeMultiplier.toFixed(2)}× ${stateText}`;
+        }
+
+        // 软限幅读数
+        const gr = engine.getLimiterReductionDb();
+        els.limiterReadout.textContent = `软限幅 ${gr.toFixed(1)} dB`;
+
+        // 绘制交互式场馆声学俯视图 + 60fps 实时频谱画布
+        visuals.renderStageMap(dt, engine.isPlaying ? crowdSnap.energyNorm : 0);
+        visuals.renderSpectrum(engine.isPlaying ? crowdSnap.energyNorm : 0);
+
+        requestAnimationFrame(frameLoop);
+      }
+
+      syncAllUi();
+      requestAnimationFrame(frameLoop);
+    })();
+  </script>
+</body>
+</html>
